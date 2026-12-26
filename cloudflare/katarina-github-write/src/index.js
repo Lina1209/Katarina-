@@ -17,9 +17,9 @@ function pkcs1ToPkcs8(der){
  return joinBytes(Uint8Array.of(0x30),derLen(body.length),body).buffer;
 }
 function pemBytes(p){
- const m=String(p).trim().match(/^-----BEGIN ([A-Z ]+)-----([\\s\\S]*?)-----END \\1-----$/);
+ const m=String(p).trim().match(/^-----BEGIN ([A-Z ]+)-----([\s\S]*?)-----END \1-----$/);
  if(!m)throw Error("Invalid GitHub App private key PEM.");
- const label=m[1],der=Uint8Array.from(atob(m[2].replace(/\\s/g,"")),c=>c.charCodeAt(0));
+ const label=m[1],der=Uint8Array.from(atob(m[2].replace(/\s/g,"")),c=>c.charCodeAt(0));
  if(label==="PRIVATE KEY")return der.buffer;
  if(label==="RSA PRIVATE KEY")return pkcs1ToPkcs8(der);
  throw Error("Unsupported private key format. Use the unencrypted RSA PEM downloaded from GitHub.");
