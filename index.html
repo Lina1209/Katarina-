@@ -196,27 +196,34 @@
     <img id="avatarFallback" src="katarina-avatar.jpg" alt="Катарина" hidden>
   </div>
   <div class="status" id="status">Слушаю…</div>
-  <div class="status" style="font-size:12px;opacity:.8;margin-top:5px">Бесплатный режим · без платных AI-запросов</div>
+  <div class="status" style="font-size:12px;opacity:.8;margin-top:5px">Бесплатный гостевой режим · без почты и платных AI-запросов</div>
 </div>
 
 <div class="chat-col">
   <div class="messages" id="messages"></div>
   <details class="memory-panel" id="memoryPanel">
-    <summary>Память Катарины · подключить аккаунт</summary>
+    <summary>Личная память между устройствами · по желанию</summary>
     <div class="memory-body">
-      <div class="memory-muted">Память приватная и выключена, пока ты сама не подключишь аккаунт и не дашь согласие. Секретный ключ сервера сюда вводить нельзя.</div>
+      <div class="memory-muted">Для обычного общения регистрация не нужна. Этот раздел — дополнительная личная память с входом по email. Сохраняются только выбранные тобой заметки после отдельного согласия.</div>
       <div class="memory-grid">
-        <input id="memoryApiUrl" type="url" placeholder="Адрес API (без /api)">
-        <input id="memorySupabaseUrl" type="url" placeholder="Адрес Supabase проекта">
-        <input id="memoryPublishableKey" type="password" placeholder="Публичный ключ Supabase (anon/publishable)">
-        <input id="memoryEmail" type="email" placeholder="Твой email для входа">
+        <input id="memoryEmail" type="email" placeholder="Email для личного входа" autocomplete="email">
       </div>
       <div class="memory-actions">
-        <button id="memorySaveConfig" type="button">Сохранить подключение</button>
         <button id="memorySendLink" type="button">Прислать ссылку входа</button>
         <button id="memorySignOut" type="button" hidden>Выйти</button>
       </div>
-      <div class="memory-muted" id="memoryStatus" role="status" aria-live="polite">Не подключено.</div>
+      <details class="memory-settings">
+        <summary>Технические настройки подключения</summary>
+        <div class="memory-grid">
+          <input id="memoryApiUrl" type="url" placeholder="Адрес API (без /api)">
+          <input id="memorySupabaseUrl" type="url" placeholder="Адрес Supabase проекта">
+          <input id="memoryPublishableKey" type="password" placeholder="Публичный ключ Supabase (anon/publishable)">
+        </div>
+        <div class="memory-actions">
+          <button id="memorySaveConfig" type="button">Сохранить настройки</button>
+        </div>
+      </details>
+      <div class="memory-muted" id="memoryStatus" role="status" aria-live="polite">Не подключено. Можно просто закрыть этот раздел и продолжить общение.</div>
       <label id="memoryConsentRow" hidden><input id="memoryConsent" type="checkbox" style="width:auto;flex:none"> Разрешаю Катарине сохранять выбранные мной заметки о проектах.</label>
       <div id="memoryNotesArea" hidden>
         <div class="memory-grid">
