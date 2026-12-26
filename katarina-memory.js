@@ -425,7 +425,7 @@
     saveTurn,
     newConversation: startNewHistoryConversation,
     async chat(message, history = []) {
-      if (!this.isReady()) throw new Error("Защищённая память Катарины ещё не подключена на сервере.");
+      if (!this.isSignedIn()) throw new Error("Сначала войди в аккаунт, чтобы использовать облачный ИИ.");
       const response = await fetch(apiBase() + "/api/chat", {
         method: "POST",
         headers: {
