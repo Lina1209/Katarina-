@@ -597,7 +597,7 @@ async function loadLocalModel() {
 }
 
 async function getLocalModelReply(userText) {
-  const recent = conversationMemory.slice(-8).map(item => ({
+  const recent = conversationMemory.slice(-9, -1).map(item => ({
     role: item.role === 'assistant' ? 'assistant' : 'user',
     content: item.content
   }));
