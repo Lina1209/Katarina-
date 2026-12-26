@@ -250,6 +250,17 @@
     <button id="clearLocalMemory" type="button" style="height:auto;min-height:36px;padding:7px 10px;background:#3a2e24;color:var(--cream)">Очистить память</button>
     <span id="localMemoryStatus" class="memory-muted" role="status" aria-live="polite">Выключено · ничего не сохраняется</span>
   </div>
+  <details class="memory-panel" id="experiencePanel">
+    <summary>Опыт Катарины · заметки и навыки</summary>
+    <div class="memory-body">
+      <p class="memory-muted">Локальная база опыта. Включи «Запоминать беседу на этом устройстве» выше. Здесь сохраняются только заметки, которые ты сама добавишь.</p>
+      <input id="experienceNote" maxlength="500" placeholder="Например: Mirror-info — сохранять оформление при переводе">
+      <button id="experienceAdd" type="button">Сохранить опыт</button>
+      <div id="experienceStatus" role="status" class="memory-muted"></div>
+      <div id="experienceList"></div>
+      <p class="memory-muted">Доступные навыки: локальный диалог, чтение вложений, OCR, расшифровка аудио, описание фото. Доступность моделей зависит от браузера.</p>
+    </div>
+  </details>
   <div class="attachment-toolbar">
     <button id="attachButton" class="attach-button" type="button">＋ Прикрепить</button>
     <input id="attachmentInput" type="file" accept="image/*,audio/*,video/*,.pdf,.doc,.docx,.txt,.md,.rtf,.csv,.json,.xls,.xlsx,.ppt,.pptx,.odt,.epub" multiple hidden>
@@ -351,6 +362,66 @@ clearLocalMemoryButton.addEventListener('click', () => {
   messagesEl.appendChild(greeting);
   speak(hello, 'warm');
 });
+
+const EXPERIENCE_KEY = 'katarina-approved-experience-v1';
+const experienceList = document.getElementById('experienceList');
+const experienceStatus = document.getElementById('experienceStatus');
+const experienceNote = document.getElementById('experienceNote');
+const experienceAdd = document.getElementById('experienceAdd');
+function readExperience() {
+  if (!localMemoryToggle.checked) return [];
+  try {
+    const data = JSON.parse(localStorage.getItem(EXPERIENCE_KEY) || '[]');
+    return Array.isArray(data) ? data.filter(x => typeof x === 'string').slice(-50) : [];
+  } catch { return []; }
+}
+function renderExperience() {
+  experienceList.replaceChildren();
+  experienceAdd.disabled = !localMemoryToggle.checked;
+  experienceStatus.textContent = localMemoryToggle.checked ? 'Память включена · заметки на этом устройстве' : 'Включи локальную память для сохранения опыта';
+  for (const [index, note] of readExperience().entries()) {
+    const row = document.createElement('div');
+    row.className = 'memory-note';
+    const label = document.createElement('span');
+    label.textContent = note;
+    const remove = document.createElement('button');
+    remove.type = 'button'; remove.textContent = 'Удалить';
+    remove.onclick = () => {
+      const notes = readExperience(); notes.splice(index, 1);
+      try { localStorage.setItem(EXPERIENCE_KEY, JSON.stringify(notes)); renderExperience(); }
+      catch { experienceStatus.textContent = 'Не удалось удалить заметку'; }
+    };
+    row.append(label, remove); experienceList.append(row);
+  }
+}
+experienceAdd.addEventListener('click', () => {
+  const note = experienceNote.value.trim();
+  if (!localMemoryToggle.checked || !note) return;
+  const notes = readExperience();
+  if (!notes.includes(note)) notes.push(note);
+  try {
+    localStorage.setItem(EXPERIENCE_KEY, JSON.stringify(notes.slice(-50)));
+    experienceNote.value = ''; renderExperience();
+  } catch { experienceStatus.textContent = 'Не удалось сохранить заметку'; }
+});
+localMemoryToggle.addEventListener('change', () => {
+  if (!localMemoryToggle.checked) {
+    try { localStorage.removeItem(EXPERIENCE_KEY); } catch {}
+  }
+  renderExperience();
+});
+clearLocalMemoryButton.addEventListener('click', () => {
+  try { localStorage.removeItem(EXPERIENCE_KEY); } catch {}
+  renderExperience();
+});
+renderExperience();
+function findExperience(query) {
+  const notes = readExperience();
+  if (/мои заметки|сохран[её]нн.*заметк|что ты помнишь|свой опыт/i.test(query)) return notes;
+  const words = String(query).toLocaleLowerCase('ru-RU').match(/[a-zа-яё0-9-]{5,}/gi) || [];
+  return notes.filter(note => words.some(word => note.toLocaleLowerCase('ru-RU').includes(word))).slice(0, 5);
+}
+
 let isSpeaking = false;
 let recognition = null;
 let gestureTimer = null;
@@ -456,6 +527,8 @@ async function callLLM(userText) {
   statusEl.textContent = 'Думаю…';
   setEmotion('thinking');
   await new Promise(resolve => setTimeout(resolve, 220));
+  const notes = findExperience(userText);
+  if (notes.length) return 'Вот сохранённые тобой заметки, связанные с запросом:\n• ' + notes.join('\n• ') + '\nЭто твои записи, а не независимо проверенные факты.';
   return freeLocalReply(userText);
 }
 
