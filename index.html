@@ -67,7 +67,7 @@
   @keyframes nod { 0%,100%{transform:rotate(0)} 35%{transform:rotate(5deg) translateY(3px)} 70%{transform:rotate(-2deg)} }
   @keyframes tilt { 0%,100%{transform:rotate(0)} 45%{transform:rotate(-7deg) scale(1.025)} }
   @keyframes excited { 0%,100%{transform:scale(1)} 50%{transform:scale(1.055)} }
-  @keyframes talking { from{transform:scale(1)} to{transform:scale(1.012,1.025)} }
+  @keyframes talking { from{scale:1} to{scale:1.012 1.025} }
   @keyframes ring { from{transform:scale(.92);opacity:.7} to{transform:scale(1.12);opacity:0} }
   .status {
     margin-top: 16px;
@@ -245,7 +245,7 @@ function stopGestures() {
 
 function emotionForText(text) {
   const value = String(text || '').toLowerCase();
-  if (/\b(ура|здорово|прекрасно|рада|счаст|люблю|отлично|получилось)\b/.test(value)) return 'happy';
+  if (/(ура|здорово|прекрасно|рада|счаст|люблю|отлично|получилось)/.test(value)) return 'happy';
   if (/(почему|как думаешь|интересно|расскажи|что если|любопытно)/.test(value)) return 'curious';
   if (/(жаль|груст|печаль|сожалею|тяжело|трудно)/.test(value)) return 'sad';
   if (/(ого|неожиданно|не может быть|удивительно|вот это)/.test(value)) return 'surprised';
