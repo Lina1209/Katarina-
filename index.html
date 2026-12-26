@@ -372,9 +372,22 @@ function fallbackResponse(userText) {
   return "Интересно… Расскажи подробнее. Я здесь и слушаю.";
 }
 
+let isSending = false;
+
 async function handleSend(text) {
   text = (text || input.value).trim();
-  if (!text || isSpeaking) return;
+  if (!text || isSending) return;
+
+  // Не теряем сообщение, если приветствие или предыдущий ответ ещё звучит.
+  if (isSpeaking && window.speechSynthesis) {
+    window.speechSynthesis.cancel();
+    isSpeaking = false;
+    stopGestures();
+  }
+
+  isSending = true;
+  sendBtn.disabled = true;
+  sendBtn.textContent = 'Отвечаю…';
   addMessage(text, 'user');
   input.value = '';
   const userEmotion = emotionForText(text);
@@ -383,16 +396,22 @@ async function handleSend(text) {
   else if (userEmotion === 'curious') gesture('tilt');
   else if (userEmotion === 'sad') gesture('nod');
 
-  let reply;
   try {
-    reply = await callLLM(text);
-  } catch (error) {
-    reply = "Не получилось получить ответ от защищённого сервера: " + error.message;
+    let reply;
+    try {
+      reply = await callLLM(text);
+    } catch (error) {
+      reply = "Не получилось получить ответ от защищённого сервера: " + error.message;
+    }
+    addMessage(reply, 'katarina');
+    const emotion = emotionForText(reply);
+    setEmotion('emotion-' + emotion);
+    speak(reply, emotion);
+  } finally {
+    isSending = false;
+    sendBtn.disabled = false;
+    sendBtn.textContent = 'Отправить';
   }
-  addMessage(reply, 'katarina');
-  const emotion = emotionForText(reply);
-  setEmotion('emotion-' + emotion);
-  speak(reply, emotion);
 }
 
 // Голосовой ввод
