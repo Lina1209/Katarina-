@@ -747,6 +747,51 @@ async function prepareAttachments(){
 }
 function clearAttachments(){pendingAttachments.forEach(item=>{if(item.url)URL.revokeObjectURL(item.url);});pendingAttachments=[];renderAttachments();}
 
+
+function analyzeAttachmentContents(userPrompt, files) {
+  const prompt=String(userPrompt||'').trim();
+  const readable=files.filter(file=>file.text && !/^(?:Аудиофайл прикреплён|Видеофайл прикреплён|Изображение прикреплено|Файл прикреплён|Не удалось прочитать содержимое)/i.test(file.text));
+  if(!readable.length) {
+    return 'Я вижу вложения, но пока не смогла извлечь из них текст. '+files.map(file=>'«'+file.name+'»: '+(file.text||'Содержимое недоступно.')).join('\n')+' Для аудио, видео и описания изображения нужны отдельные локальные модели — они ещё не подключены. Файлы не отправлялись платному AI-сервису.';
+  }
+  const reports=readable.map(file=>{
+    const raw=String(file.text||'').replace(/\r/g,'');
+    const lines=raw.split('\n').map(line=>line.trim()).filter(Boolean);
+    const words=(raw.match(/[\p{L}\p{N}]+(?:[-'][\p{L}\p{N}]+)*/gu)||[]);
+    const sentences=raw.split(/(?<=[.!?])\s+|\n+/).map(s=>s.trim()).filter(s=>s.length>35);
+    const headings=lines.filter(line=>line.length<100 && (/^(?:#{1,6}\s|(?:глава|раздел|содержание|введение|заключение|итоги|выводы)\b)/i.test(line)||(/^[А-ЯЁ0-9][^.!?]{2,75}$/.test(line)&&line.split(/\s+/).length<=9))).slice(0,12);
+    const stop=new Set(('это этот эта эти того тому если чтобы также очень можно нужно который которая которые быть были будет есть или для при над под из как что где когда почему потому всего всех между после перед при она они его её их мы вы они мне тебя наш ваша этот файл документ страница лист').split(' '));
+    const freq=new Map();
+    for(const word of words){const w=word.toLocaleLowerCase('ru-RU');if(w.length>3&&!stop.has(w)&&! /^\d+$/.test(w))freq.set(w,(freq.get(w)||0)+1);}
+    const keywords=[...freq.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8).map(x=>x[0]);
+    const questionWords=prompt.toLocaleLowerCase('ru-RU').split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>3&&!stop.has(w));
+    let relevant=sentences;
+    if(questionWords.length){const ranked=sentences.map(sentence=>({sentence,score:questionWords.reduce((n,w)=>n+(sentence.toLocaleLowerCase('ru-RU').includes(w)?1:0),0)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score);if(ranked.length)relevant=ranked.slice(0,5).map(x=>x.sentence);}
+    const excerpt=(relevant.length?relevant.slice(0,5):sentences.slice(0,4)).map(s=>s.length>420?s.slice(0,417)+'…':s);
+    return {name:file.name,chars:raw.length,words:words.length,headings,keywords,excerpt,raw};
+  });
+  const isQuestion=/\?|кто|что|где|когда|почему|сколько|какой|какая|какие|найди|есть ли|упоминается/i.test(prompt);
+  const wantsPlan=/план|структур|содержание|оглавлен/i.test(prompt);
+  const wantsKeywords=/ключев|термин|часто встреч|темы/i.test(prompt);
+  const out=['Я обработала вложения локально в браузере. Ниже — извлечённые данные и простые текстовые наблюдения, а не вывод большой языковой модели.'];
+  for(const report of reports){
+    out.push('\n📄 '+report.name+'\nОбъём извлечённого текста: '+report.chars.toLocaleString('ru-RU')+' символов, примерно '+report.words.toLocaleString('ru-RU')+' слов.');
+    if(wantsPlan&&report.headings.length)out.push('Найденные заголовки:\n• '+report.headings.join('\n• '));
+    if(wantsKeywords&&report.keywords.length)out.push('Часто встречающиеся значимые слова: '+report.keywords.join(', ')+'.');
+    if(isQuestion){
+      out.push(report.excerpt.length?'Фрагменты, совпадающие с темой вопроса:\n• '+report.excerpt.join('\n• '):'Я не нашла в извлечённом тексте фрагментов, явно совпадающих с формулировкой вопроса.');
+    } else {
+      if(report.headings.length)out.push('Структура документа:\n• '+report.headings.join('\n• '));
+      if(report.keywords.length)out.push('Часто встречающиеся значимые слова: '+report.keywords.join(', ')+'.');
+      if(report.excerpt.length)out.push('Фрагменты документа:\n• '+report.excerpt.join('\n• '));
+    }
+    if(report.raw.length>=15900)out.push('Примечание: извлечение ограничено примерно 16 000 символами на файл; остальная часть могла не попасть в анализ.');
+  }
+  if(files.length>readable.length)out.push('\nЧасть вложений не удалось прочитать как текст. Фото могут дать OCR-текст, но Катарина пока не описывает визуальные сцены; аудио не расшифровывает, видео не разбирает.');
+  if(isQuestion)out.push('\nЭто поиск текстовых совпадений, а не гарантированный ответ по смыслу. Если нужного факта в найденных фрагментах нет, я не буду его придумывать.');
+  return out.join('\n');
+}
+
 let isSending = false;
 
 async function handleSend(text) {
@@ -779,10 +824,7 @@ async function handleSend(text) {
   try {
     let reply;
     if(attached.length){
-      const hasReadable=attached.some(item=>item.text&&!/^(Аудиофайл|Видеофайл|Изображение прикреплено|Файл прикреплён)/.test(item.text));
-      reply='Я получила '+attached.length+' вложение(й). ';
-      if(hasReadable)reply+='Мне удалось извлечь текст из некоторых материалов — он показан выше. ';
-      reply+='Важно: сейчас бесплатный режим умеет читать текстовые файлы, DOCX, часть PDF и таблицы, а также распознавать текст на изображениях. Полноценное понимание фотографий, расшифровка загруженного аудио и анализ видеосцен ещё не подключены. Скажи, какую именно задачу выполнить с полученным текстом.';
+      reply=analyzeAttachmentContents(originalText,attached);
     } else if (isWeatherQuestion(text)) {
       try { reply = await getWeatherReply(text); }
       catch (error) { console.warn('Katarina weather lookup failed:', error); reply = 'Я поняла, что ты спрашиваешь о погоде, но сейчас не смогла получить свежий прогноз. Проверь интернет и попробуй ещё раз.'; }
