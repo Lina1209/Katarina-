@@ -43,3 +43,9 @@ test("cloud AI chat is explicit opt-in and requires sign-in", async () => {
   assert.match(html, /window\.KATARINA_AUTH\?\.isSignedIn\?\.\(\)/);
   assert.match(memory, /async chat\(message, history = \[\]\) \{\s*if \(!this\.isSignedIn\(\)\)/);
 });
+
+test("cloud AI refuses attachment requests before sending extracted file text", async () => {
+  const html = await readFile(new URL("index.html", root), "utf8");
+  assert.match(html, /if \(attached\.length\) \{\s*throw new Error\('Облачный ИИ пока не обрабатывает вложения/);
+  assert.match(html, /Вложения не передаются: запрос с файлом будет остановлен/);
+});
