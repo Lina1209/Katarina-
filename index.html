@@ -134,6 +134,23 @@
     0%, 100% { transform: scale(1); }
     50% { transform: scale(1.08); }
   }
+
+  .avatar-wrap [hidden] { display:none !important; }
+  .avatar-wrap #avatarFallback:not([hidden]) { display:block; }
+  @media (max-width: 720px) {
+    body { flex-direction:column; height:100dvh; }
+    .avatar-col { flex:0 0 auto; padding:12px; }
+    .avatar-wrap { width: min(32vw, 150px); height:min(32vw, 150px); }
+    .status { margin-top:6px; }
+    .chat-col { min-height:0; }
+    .messages { padding:12px; }
+    .input-row { padding:8px; gap:6px; }
+    .input-row input { min-width:0; padding:10px; }
+    .input-row button { padding:0 10px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration:0.01ms !important; animation-iteration-count:1 !important; }
+  }
 </style>
 </head>
 <body>
@@ -142,8 +159,8 @@
   <div class="avatar-wrap" id="avatar">
     <video id="avatarVideo" autoplay loop muted playsinline>
       <source src="katarina-avatar.mp4" type="video/mp4">
-      <img src="katarina-avatar.jpg" alt="Катарина">
     </video>
+    <img id="avatarFallback" src="katarina-avatar.jpg" alt="Катарина" hidden>
   </div>
   <div class="status" id="status">Слушаю…</div>
 </div>
@@ -159,6 +176,15 @@
 
 <script>
 const avatar = document.getElementById('avatar');
+const avatarVideo = document.getElementById('avatarVideo');
+const avatarFallback = document.getElementById('avatarFallback');
+function showFallback() {
+  avatarVideo.hidden = true;
+  avatarFallback.hidden = false;
+}
+avatarVideo.addEventListener('error', showFallback);
+avatarVideo.querySelector('source').addEventListener('error', showFallback);
+if (avatarVideo.error) showFallback();
 const statusEl = document.getElementById('status');
 const messagesEl = document.getElementById('messages');
 const input = document.getElementById('input');
@@ -172,7 +198,7 @@ let recognition = null;
 // === Настройки LLM ===
 const LLM_CONFIG = {
   endpoint: "https://api.openai.com/v1/chat/completions",
-  apiKey: "", // вставь свой ключ
+  apiKey: "", // Не размещайте секретные ключи в публичном HTML
   model: "gpt-4o-mini"
 };
 
@@ -202,6 +228,7 @@ function speak(text) {
     setEmotion('speaking happy');
     statusEl.textContent = 'Говорит…';
   };
+  utter.onerror = () => { isSpeaking = false; setEmotion(""); statusEl.textContent = "Готова"; };
   utter.onend = () => {
     isSpeaking = false;
     setEmotion('');
@@ -217,8 +244,7 @@ async function callLLM(userText) {
 
   const messages = [
     { role: "system", content: "Ты Катарина — тёплый, творческий ИИ-агент из Мастерской Катарины. Отвечай по-русски, дружелюбно, с лёгкой художественной душой. Будь короткой и живой." },
-    ...conversationMemory.slice(-10),
-    { role: "user", content: userText }
+    ...conversationMemory.slice(-10)
   ];
 
   try {
