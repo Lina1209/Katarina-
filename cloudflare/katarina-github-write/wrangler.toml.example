@@ -1,0 +1,10 @@
+name = "katarina-github-write"
+main = "src/index.js"
+compatibility_date = "2026-12-26"
+
+[vars]
+APP_ORIGIN = "https://lina1209.github.io"
+ALLOWED_REPOSITORIES = "Lina1209/Katarina-"
+# Configure ACCESS_TEAM_DOMAIN, ACCESS_AUD, OWNER_EMAIL,
+# GITHUB_APP_ID and GITHUB_INSTALLATION_ID after creating the apps.
+# Store GITHUB_APP_PRIVATE_KEY with: wrangler secret put GITHUB_APP_PRIVATE_KEY
