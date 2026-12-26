@@ -1,4 +1,4 @@
-const CACHE = 'katarina-v6';
+const CACHE = 'katarina-v7';
 const base = self.registration.scope;
 
 self.addEventListener('install', event => {
@@ -8,7 +8,7 @@ self.addEventListener('install', event => {
         base,
         new URL('index.html', base).href,
         new URL('manifest.json', base).href,
-        new URL('katarina-memory.js?v=1', base).href,
+        new URL('katarina-memory.js?v=2', base).href,
         new URL('katarina-avatar.mp4', base).href,
         new URL('katarina-avatar.jpg', base).href
       ]))
