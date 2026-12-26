@@ -631,9 +631,15 @@ const githubInspectStatus = document.getElementById('githubInspectStatus');
 
 function parsePublicGithubRepo(value) {
   const inputValue = String(value || '').trim();
-  const match = inputValue.match(/^(?:https?:\\/\\/)?(?:www\\.)?github\\.com\\/([A-Za-z0-9_.-]+)\\/([A-Za-z0-9_.-]+)(?:\\.git)?(?:\\/.*)?$/i);
-  if (!match) throw new Error('Вставь ссылку вида https://github.com/owner/repository');
-  return { owner: match[1], repo: match[2].replace(/\\.git$/i, '') };
+  let parsed;
+  try { parsed = new URL(inputValue.includes('://') ? inputValue : 'https://' + inputValue); }
+  catch (error) { throw new Error('Вставь корректную ссылку на публичный GitHub-репозиторий.'); }
+  if (!['github.com', 'www.github.com'].includes(parsed.hostname.toLowerCase())) {
+    throw new Error('Поддерживаются только ссылки github.com.');
+  }
+  const parts = parsed.pathname.split('/').filter(Boolean);
+  if (parts.length < 2) throw new Error('Укажи владельца и название репозитория.');
+  return { owner: parts[0], repo: parts[1].replace(/\.git$/i, '') };
 }
 
 async function inspectPublicGithubRepo() {
