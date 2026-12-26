@@ -324,7 +324,10 @@ clearLocalMemoryButton.addEventListener('click', () => {
   messagesEl.replaceChildren();
   localMemoryStatus.textContent = 'Локальная память очищена';
   const hello = 'Привет! Я Катарина. Рада нашей встрече! Можешь поговорить со мной.';
-  addMessage(hello, 'katarina');
+  const greeting = document.createElement('div');
+  greeting.className = 'msg katarina';
+  greeting.textContent = hello;
+  messagesEl.appendChild(greeting);
   speak(hello, 'warm');
 });
 let isSpeaking = false;
