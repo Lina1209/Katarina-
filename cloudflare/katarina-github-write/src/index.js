@@ -104,7 +104,8 @@ async function write(req,e,origin){
  const repo=b.repository;
  if(!allowedRepo(repo,e))return reply({error:"Repository is not allowlisted."},403,origin);
  const [owner,name]=repo.split("/"),base=b.baseBranch,branch=b.branch;
- if(!validRef(base)||typeof branch!=="string"||!/^katarina\/[a-z0-9._/-]{1,100}$/i.test(branch)||branch.split("/").some(x=>!x||x==="."||x===".."))return reply({error:"Invalid repository or branch."},400,origin);
+ const branchPrefix=String(e.ALLOWED_BRANCH_PREFIX||"katarina/");
+ if(branchPrefix!=="katarina/"||!validRef(base)||typeof branch!=="string"||!branch.startsWith(branchPrefix)||!/^katarina\/[a-z0-9._/-]{1,100}$/i.test(branch)||branch.split("/").some(x=>!x||x==="."||x===".."))return reply({error:"Invalid repository or branch. ALLOWED_BRANCH_PREFIX must be katarina/."},400,origin);
  if(!Array.isArray(b.files)||b.files.length<1||b.files.length>MAX_FILES)return reply({error:"Select 1–5 files."},400,origin);
  const seen=new Set();for(const f of b.files){validPath(f.path);if(seen.has(f.path))return reply({error:"Duplicate file path."},400,origin);seen.add(f.path);if(f.approved!==true||typeof f.expectedSha!=="string"||!/^[0-9a-f]{40}$/i.test(f.expectedSha)||typeof f.content!=="string")return reply({error:"Every file needs explicit approval, expected SHA and UTF-8 text."},400,origin);if(enc(f.content).byteLength>MAX_FILE)return reply({error:"File exceeds 45 KB."},413,origin);}
  if(typeof b.message!=="string"||!b.message.trim()||b.message.length>180||typeof b.baseSha!=="string"||!/^[0-9a-f]{40}$/i.test(b.baseSha))return reply({error:"Commit message and exact base SHA are required."},400,origin);
