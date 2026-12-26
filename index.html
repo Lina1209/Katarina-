@@ -308,6 +308,9 @@
             <div id="githubFileDrafts" style="display:grid;gap:12px"></div>
             <button id="buildGithubDiffPacket" type="button">Показать diff и подтверждения</button>
             <pre id="githubDiffPacket" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#221c18;padding:10px;border-radius:10px;color:var(--cream);font-size:12px"></pre>
+            <label style="display:flex;gap:8px;align-items:flex-start;color:#b6a995;font-size:13px"><input id="githubWriteConsent" type="checkbox" style="width:auto;flex:none;margin-top:3px"> Я отдельно подтверждаю запись только показанных и отмеченных файлов в новую ветку GitHub. Основная ветка не изменяется.</label>
+            <button id="commitGithubChanges" type="button">Записать подтверждённые файлы в отдельную ветку</button>
+            <div id="githubWriteStatus" class="memory-muted" role="status" aria-live="polite">Запись не выполняется без отдельного подтверждения.</div>
           </div>
         </div>
         <div id="githubReviewJournal" style="display:grid;gap:8px"></div>
@@ -671,7 +674,7 @@ const githubChangeConsent = document.getElementById('githubChangeConsent');
 const prepareGithubChangeRequestButton = document.getElementById('prepareGithubChangeRequest');
 const githubChangeRequestStatus = document.getElementById('githubChangeRequestStatus');
 const githubChangeRequestPreview = document.getElementById('githubChangeRequestPreview');
-let githubBranchRepo = null;
+let githubBranchRepo = null;\nlet githubBaseBranchSha = null;
 
 const readGithubChangeFilesButton = document.getElementById('readGithubChangeFiles');
 const githubFileDraftStatus = document.getElementById('githubFileDraftStatus');
@@ -757,6 +760,55 @@ async function readGithubChangeFiles() {
   } finally { readGithubChangeFilesButton.disabled=false; }
 }
 function githubFileDraftsContainerAppend(card) { githubFileDrafts.append(card); }
+
+const githubWriteConsent = document.getElementById('githubWriteConsent');
+const commitGithubChangesButton = document.getElementById('commitGithubChanges');
+const githubWriteStatus = document.getElementById('githubWriteStatus');
+async function commitGithubChanges() {
+  if (!githubWriteConsent.checked) {
+    githubWriteStatus.textContent = 'Сначала поставь отдельную отметку подтверждения записи.';
+    return;
+  }
+  if (!githubBranchRepo || !githubBaseBranch.value || !githubBaseBranchSha) {
+    githubWriteStatus.textContent = 'Не удалось подтвердить SHA исходной ветки. Перечитай список веток.';
+    return;
+  }
+  const changed = githubDraftFiles.filter(item => item.draft !== item.original);
+  if (!changed.length || changed.some(item => item.approved !== true || !/^[0-9a-f]{40}$/i.test(item.expectedSha || ''))) {
+    githubWriteStatus.textContent = 'Нужны изменения, отдельное подтверждение каждого файла и проверенный SHA каждого исходника.';
+    return;
+  }
+  if (changed.length > 5 || changed.some(item => new TextEncoder().encode(item.draft).length > 45 * 1024)) {
+    githubWriteStatus.textContent = 'Лимит записи: не более 5 файлов по 45 KB каждый.';
+    return;
+  }
+  commitGithubChangesButton.disabled = true;
+  githubWriteStatus.textContent = 'Повторно проверяю исходные версии и создаю отдельную ветку…';
+  try {
+    const branchName = 'katarina/review-' + new Date().toISOString().slice(0,10).replace(/-/g,'') + '-' + Math.floor(Date.now()/1000);
+    const goal = githubChangeGoal.value.trim();
+    const result = await katarinaWorkerRequest('/github/commit', {
+      repository: githubBranchRepo,
+      baseBranch: githubBaseBranch.value,
+      baseSha: githubBaseBranchSha,
+      branch: branchName,
+      message: ('Катарина: ' + (goal || 'подтверждённые изменения')).slice(0,180),
+      files: changed.map(item => ({
+        path: item.path,
+        expectedSha: item.expectedSha,
+        approved: item.approved === true,
+        content: item.draft
+      }))
+    });
+    githubWriteStatus.textContent = 'Готово: изменения записаны только в новую ветку ' + result.branch + '. Commit: ' + result.commitSha + '. Основная ветка не изменена, PR не создан и публикации не было.';
+    githubWriteConsent.checked = false;
+  } catch (error) {
+    githubWriteStatus.textContent = 'Запись не выполнена: ' + (error?.message || 'неизвестная ошибка') + '. При конфликте перечитай ветку и файлы, затем снова проверь diff.';
+  } finally {
+    commitGithubChangesButton.disabled = false;
+  }
+}
+commitGithubChangesButton.addEventListener('click', commitGithubChanges);
 
 function buildGithubDiffPacket() {
   if(!githubDraftFiles.length) { githubFileDraftStatus.textContent='Сначала загрузи исходные файлы.'; return; }
@@ -991,9 +1043,11 @@ async function loadPublicGithubBranches() {
       const option = document.createElement('option');
       option.value = item.name;
       option.textContent = item.name;
+      option.dataset.sha = item.sha || item.commit?.sha || '';
       githubBaseBranch.append(option);
     }
     githubBranchRepo = parsed.owner + '/' + parsed.repo;
+    githubBaseBranchSha = githubBaseBranch.selectedOptions?.[0]?.dataset?.sha || null;
     githubBranchesStatus.textContent = 'Найдено веток: ' + branches.length + ' · источник: ' + source + '. Только чтение; ветки не создавались и не изменялись.';
   } catch (error) {
     githubBranchesStatus.textContent = error?.message || 'Не удалось прочитать ветки.';
@@ -1047,6 +1101,9 @@ function prepareGithubChangeRequest() {
     githubChangeRequestStatus.textContent += ' Не удалось сохранить локальную копию запроса.';
   }
 }
+githubBaseBranch.addEventListener('change', () => {
+  githubBaseBranchSha = githubBaseBranch.selectedOptions?.[0]?.dataset?.sha || null;
+});
 loadGithubBranchesButton.addEventListener('click', loadPublicGithubBranches);
 prepareGithubChangeRequestButton.addEventListener('click', prepareGithubChangeRequest);
 
