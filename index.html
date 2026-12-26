@@ -1019,7 +1019,7 @@ async function katarinaWorkerRequest(route, payload) {
   const response = await fetch(KATARINA_GITHUB_WORKER_URL + route, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'text/plain' },
     body: JSON.stringify(payload)
   });
   const data = await response.json().catch(() => ({}));
