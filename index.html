@@ -683,6 +683,7 @@ const githubFileDrafts = document.getElementById('githubFileDrafts');
 const buildGithubDiffPacketButton = document.getElementById('buildGithubDiffPacket');
 const githubDiffPacket = document.getElementById('githubDiffPacket');
 let githubDraftFiles = [];
+let githubDiffReadySignature = '';
 
 function makeGithubDiff(beforeText, afterText, path) {
   const before = beforeText.split('\n');
@@ -775,6 +776,11 @@ async function commitGithubChanges() {
     return;
   }
   const changed = githubDraftFiles.filter(item => item.draft !== item.original);
+  const currentDiffSignature = JSON.stringify(changed.map(item=>[item.path,item.expectedSha,item.draft]));
+  if (!githubDiffReadySignature || currentDiffSignature !== githubDiffReadySignature) {
+    githubWriteStatus.textContent = 'Сначала заново покажи diff после последнего изменения черновика.';
+    return;
+  }
   if (!changed.length || changed.some(item => item.approved !== true || !/^[0-9a-f]{40}$/i.test(item.expectedSha || ''))) {
     githubWriteStatus.textContent = 'Нужны изменения, отдельное подтверждение каждого файла и проверенный SHA каждого исходника.';
     return;
@@ -815,8 +821,9 @@ function buildGithubDiffPacket() {
   if(!githubDraftFiles.length) { githubFileDraftStatus.textContent='Сначала загрузи исходные файлы.'; return; }
   const unapproved=githubDraftFiles.filter(item=>!item.approved);
   const changed=githubDraftFiles.filter(item=>item.draft!==item.original);
-  if(!changed.length) { githubDiffPacket.textContent='Изменений нет: черновики совпадают с исходными файлами.'; return; }
-  if(unapproved.length) { githubDiffPacket.textContent='Нельзя считать пакет согласованным. Отметь отдельно каждый файл после проверки черновика. Неотмеченные: '+unapproved.map(x=>x.path).join(', '); return; }
+  if(!changed.length) { githubDiffReadySignature=''; githubDiffPacket.textContent='Изменений нет: черновики совпадают с исходными файлами.'; return; }
+  if(unapproved.length) { githubDiffReadySignature=''; githubDiffPacket.textContent='Нельзя считать пакет согласованным. Отметь отдельно каждый файл после проверки черновика. Неотмеченные: '+unapproved.map(x=>x.path).join(', '); return; }
+  githubDiffReadySignature = JSON.stringify(changed.map(item=>[item.path,item.expectedSha,item.draft]));
   githubDiffPacket.textContent=[
     'ПРЕДВАРИТЕЛЬНЫЙ DIFF · НЕ ПРИМЕНЁН',
     'Репозиторий: '+githubBranchRepo,
