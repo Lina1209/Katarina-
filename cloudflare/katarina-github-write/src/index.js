@@ -101,7 +101,7 @@ async function write(req,e,origin){
  await ownerAccess(req,e);
  const raw=await req.text();if(enc(raw).byteLength>MAX_BODY)return reply({error:"Request too large."},413,origin);
  let b;try{b=JSON.parse(raw);}catch{return reply({error:"Invalid JSON."},400,origin);}
- const allow=(e.ALLOWED_REPOSITORIES||"").split(",").map(x=>x.trim()).filter(Boolean),repo=b.repository;
+ const repo=b.repository;
  if(!allowedRepo(repo,e))return reply({error:"Repository is not allowlisted."},403,origin);
  const [owner,name]=repo.split("/"),base=b.baseBranch,branch=b.branch;
  if(!validRef(base)||typeof branch!=="string"||!/^katarina\/[a-z0-9._/-]{1,100}$/i.test(branch)||branch.split("/").some(x=>!x||x==="."||x===".."))return reply({error:"Invalid repository or branch."},400,origin);
