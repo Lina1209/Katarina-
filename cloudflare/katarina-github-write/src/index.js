@@ -47,7 +47,49 @@ async function api(t,path,options={}){
  const d=r.status===204?null:await r.json().catch(()=>({}));if(!r.ok){const x=Error(d?.message||"GitHub API error "+r.status);x.status=r.status;throw x;}return d;
 }
 const pathUrl=p=>p.split("/").map(encodeURIComponent).join("/");
-function validPath(p){if(typeof p!=="string"||!p||p.length>240||p.startsWith("/")||p.includes("\\")||p.split("/").some(x=>!x||x==="."||x==="..")||/(^|\/)(\.env|secrets?)(\/|$)/i.test(p)||/(^|\/)(id_rsa|.*\.pem|.*\.key)$/i.test(p)||(p===".github/workflows"||p.startsWith(".github/workflows/"))||p===".gitmodules")throw Error("File path is not allowed.");}
+function validPath(p){
+ if(typeof p!=="string"||!p||p.length>240||p.startsWith("/")||p.includes("\\")||
+   p.split("/").some(x=>!x||x==="."||x===".."||x.length>100)||
+   /(^|\/)(\.git|\.github|node_modules|vendor|secrets?)(\/|$)/i.test(p)||
+   /(^|\/)(\.env(?:\..*)?|\.dev\.vars|credentials?\.json|id_(?:rsa|ed25519)|.*\.(?:pem|key|p12|pfx|keystore))$/i.test(p)||
+   /(^|\/)(?:wrangler\.toml|\.npmrc)$/i.test(p)) throw Error("File path is not allowed.");
+}
+function allowedRepo(repo,e){
+ const allow=(e.ALLOWED_REPOSITORIES||"").split(",").map(x=>x.trim()).filter(Boolean);
+ return typeof repo==="string"&&allow.includes(repo)&&/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo);
+}
+function validRef(ref){
+ return typeof ref==="string"&&ref.length>0&&ref.length<=120&&!ref.startsWith("/")&&!ref.includes("\\")&&
+   !ref.split("/").some(x=>!x||x==="."||x==="..")&&/^[A-Za-z0-9._/-]+$/.test(ref);
+}
+async function readRequest(req,e){
+ await ownerAccess(req,e);
+ const raw=await req.text();
+ if(enc(raw).byteLength>16*1024)throw Object.assign(Error("Request too large."),{status:413});
+ let b;try{b=JSON.parse(raw);}catch{throw Object.assign(Error("Invalid JSON."),{status:400});}
+ if(!allowedRepo(b.repository,e))throw Object.assign(Error("Repository is not allowlisted."),{status:403});
+ if(!validRef(b.ref||"main"))throw Object.assign(Error("Invalid branch or ref."),{status:400});
+ return {b,repo:b.repository,ref:b.ref||"main"};
+}
+async function readTree(req,e,origin){
+ const {repo,ref}=await readRequest(req,e),[owner,name]=repo.split("/"),token=await appToken(e);
+ const data=await api(token,"/repos/"+owner+"/"+name+"/git/trees/"+encodeURIComponent(ref)+"?recursive=1");
+ const files=(data.tree||[]).filter(x=>x.type==="blob"&&x.path).filter(x=>{try{validPath(x.path);return true;}catch{return false;}})
+   .slice(0,5000).map(x=>({path:x.path,size:x.size||0,sha:x.sha}));
+ return reply({success:true,repository:repo,ref,files,truncated:data.truncated===true||(data.tree||[]).length>5000},200,origin);
+}
+async function readFile(req,e,origin){
+ const {b,repo,ref}=await readRequest(req,e),path=b.path;
+ validPath(path);
+ const [owner,name]=repo.split("/"),token=await appToken(e);
+ const data=await api(token,"/repos/"+owner+"/"+name+"/contents/"+pathUrl(path)+"?ref="+encodeURIComponent(ref));
+ if(data.type!=="file"||typeof data.content!=="string")throw Object.assign(Error("Only regular text files are supported."),{status:415});
+ if((data.size||0)>200*1024)throw Object.assign(Error("File exceeds the 200 KB read limit."),{status:413});
+ const bytes=b64bytes(data.content.replace(/\s/g,""));
+ let content;
+ try{content=new TextDecoder("utf-8",{fatal:true}).decode(bytes);}catch{throw Object.assign(Error("File is not valid UTF-8 text."),{status:415});}
+ return reply({success:true,repository:repo,ref,path,sha:data.sha,size:data.size||bytes.length,content},200,origin);
+}
 async function write(req,e,origin){
  await ownerAccess(req,e);
  const raw=await req.text();if(enc(raw).byteLength>MAX_BODY)return reply({error:"Request too large."},413,origin);
@@ -77,6 +119,12 @@ export default {async fetch(req,env){
  const origin=req.headers.get("origin")||"",allowed=env.APP_ORIGIN||"";
  if(!allowed||origin!==allowed)return new Response("Forbidden",{status:403});
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:{"access-control-allow-origin":allowed,"access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"content-type, cf-access-jwt-assertion","access-control-max-age":"600","vary":"Origin"}});
- if(req.method!=="POST"||new URL(req.url).pathname!=="/github/commit")return reply({error:"Not found."},404,origin);
- try{return await write(req,env,origin);}catch(err){return reply({error:err.message||"Request failed."},err.status===404?404:err.status===409?409:400,origin);}
+ if(req.method!=="POST")return reply({error:"Not found."},404,origin);
+ const route=new URL(req.url).pathname;
+ try{
+  if(route==="/github/tree")return await readTree(req,env,origin);
+  if(route==="/github/file")return await readFile(req,env,origin);
+  if(route==="/github/commit")return await write(req,env,origin);
+  return reply({error:"Not found."},404,origin);
+ }catch(err){return reply({error:err.message||"Request failed."},err.status|| (err.message==="GitHub API error 404"?404:400),origin);}
 }};
