@@ -673,7 +673,7 @@ cloudAiToggle.addEventListener('change', () => {
     cloudAiStatus.textContent = 'Для облачного ИИ сначала войди по email. Без входа продолжает работать бесплатный гостевой режим.';
     return;
   }
-  cloudAiStatus.textContent = 'Облачный ИИ включён. Текст новых сообщений и недавний текстовый контекст отправляются на сервер; вложения автоматически не отправляются. Возможны расходы провайдера.';
+  cloudAiStatus.textContent = 'Облачный ИИ включён. Текст сообщений и недавний контекст отправляются на сервер. Вложения не передаются: запрос с файлом будет остановлен. Возможны расходы провайдера.';
 });
 
 async function checkLocalModelSupport() {
@@ -1733,6 +1733,9 @@ async function handleSend(text) {
     } else if (isCalculationQuestion(text)) {
       reply = calculateExpression(text);
     } else if (cloudAiToggle.checked) {
+      if (attached.length) {
+        throw new Error('Облачный ИИ пока не обрабатывает вложения. Выключи облачный режим, чтобы Катарина обработала файл локально.');
+      }
       if (!window.KATARINA_AUTH?.isSignedIn?.()) {
         throw new Error('Для облачного ИИ войди по email в разделе «Личная память».');
       }
