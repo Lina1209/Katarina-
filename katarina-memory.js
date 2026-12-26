@@ -238,6 +238,32 @@
     }
   }
 
+  window.KATARINA_AUTH = {
+    isSignedIn: () => !!session?.access_token,
+    isReady: () => !!session?.access_token && bundle?.assistant_id === "katarina",
+    async chat(message, history = []) {
+      if (!this.isReady()) throw new Error("Защищённая память Катарины ещё не подключена на сервере.");
+      const response = await fetch(apiBase() + "/api/chat", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + session.access_token,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          assistant_id: "katarina",
+          message,
+          history: history.slice(-20)
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = data.detail || data.message || ("HTTP " + response.status);
+        throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+      }
+      return data;
+    }
+  };
+
   $("memorySaveConfig").addEventListener("click", saveConfig);
   $("memorySendLink").addEventListener("click", sendLoginLink);
   $("memorySignOut").addEventListener("click", signOut);
