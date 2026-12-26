@@ -227,6 +227,14 @@
       </div>
     </div>
   </details>
+  <div class="local-memory" style="padding:8px 16px;border-top:1px solid #2a221c;background:#17130f;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <label style="display:flex;gap:8px;align-items:center;color:#b6a995;font-size:13px;flex:1">
+      <input id="localMemoryEnabled" type="checkbox" style="width:auto;flex:none">
+      Запоминать беседу на этом устройстве
+    </label>
+    <button id="clearLocalMemory" type="button" style="height:auto;min-height:36px;padding:7px 10px;background:#3a2e24;color:var(--cream)">Очистить память</button>
+    <span id="localMemoryStatus" class="memory-muted" role="status" aria-live="polite">Выключено · ничего не сохраняется</span>
+  </div>
   <div class="input-row">
     <input id="input" placeholder="Напиши или скажи Катарине…" autocomplete="off">
     <button id="mic" title="Голосовой ввод">🎤</button>
@@ -253,7 +261,72 @@ const input = document.getElementById('input');
 const sendBtn = document.getElementById('send');
 const micBtn = document.getElementById('mic');
 
+const LOCAL_MEMORY_KEY = 'katarina-local-conversation-v1';
+const LOCAL_MEMORY_OPT_IN_KEY = 'katarina-local-memory-opt-in';
+const localMemoryToggle = document.getElementById('localMemoryEnabled');
+const localMemoryStatus = document.getElementById('localMemoryStatus');
+const clearLocalMemoryButton = document.getElementById('clearLocalMemory');
 let conversationMemory = [];
+
+function saveLocalConversation() {
+  if (!localMemoryToggle?.checked) return;
+  try {
+    localStorage.setItem(LOCAL_MEMORY_KEY, JSON.stringify(conversationMemory.slice(-40)));
+    localMemoryStatus.textContent = 'Сохраняется только на этом устройстве';
+  } catch (error) {
+    localMemoryStatus.textContent = 'Не удалось сохранить память браузера';
+    console.warn('Katarina local memory save failed:', error);
+  }
+}
+
+function restoreLocalConversation() {
+  const enabled = localStorage.getItem(LOCAL_MEMORY_OPT_IN_KEY) === 'true';
+  localMemoryToggle.checked = enabled;
+  if (!enabled) return false;
+  try {
+    const saved = JSON.parse(localStorage.getItem(LOCAL_MEMORY_KEY) || '[]');
+    if (!Array.isArray(saved)) return false;
+    conversationMemory = saved.filter(item =>
+      item && ['user', 'assistant'].includes(item.role) &&
+      typeof item.content === 'string'
+    ).slice(-40);
+    for (const item of conversationMemory) {
+      const div = document.createElement('div');
+      div.className = 'msg ' + (item.role === 'user' ? 'user' : 'katarina');
+      div.textContent = item.content;
+      messagesEl.appendChild(div);
+    }
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    localMemoryStatus.textContent = 'Восстановлена беседа с этого устройства';
+    return conversationMemory.length > 0;
+  } catch (error) {
+    console.warn('Katarina local memory restore failed:', error);
+    localMemoryStatus.textContent = 'Не удалось прочитать локальную память';
+    return false;
+  }
+}
+
+localMemoryToggle.addEventListener('change', () => {
+  if (localMemoryToggle.checked) {
+    localStorage.setItem(LOCAL_MEMORY_OPT_IN_KEY, 'true');
+    saveLocalConversation();
+    localMemoryStatus.textContent = 'Сохранение включено по твоему выбору';
+  } else {
+    localStorage.removeItem(LOCAL_MEMORY_OPT_IN_KEY);
+    localStorage.removeItem(LOCAL_MEMORY_KEY);
+    localMemoryStatus.textContent = 'Выключено · сохранённая локальная беседа удалена';
+  }
+});
+
+clearLocalMemoryButton.addEventListener('click', () => {
+  localStorage.removeItem(LOCAL_MEMORY_KEY);
+  conversationMemory = [];
+  messagesEl.replaceChildren();
+  localMemoryStatus.textContent = 'Локальная память очищена';
+  const hello = 'Привет! Я Катарина. Рада нашей встрече! Можешь поговорить со мной.';
+  addMessage(hello, 'katarina');
+  speak(hello, 'warm');
+});
 let isSpeaking = false;
 let recognition = null;
 let gestureTimer = null;
@@ -274,6 +347,8 @@ function addMessage(text, who) {
   messagesEl.appendChild(div);
   messagesEl.scrollTop = messagesEl.scrollHeight;
   conversationMemory.push({ role: who === 'user' ? 'user' : 'assistant', content: text });
+  conversationMemory = conversationMemory.slice(-40);
+  saveLocalConversation();
 }
 
 function setEmotion(emotion) {
@@ -493,13 +568,16 @@ input.addEventListener('keydown', e => { if (e.key === 'Enter') handleSend(); })
 initVoice();
 startIdleLife();
 
-// Приветствие
-setTimeout(() => {
-  const hello = "Привет! Я Катарина. Рада нашей встрече! Можешь поговорить со мной.";
-  gesture('greeting');
-  addMessage(hello, 'katarina');
-  speak(hello);
-}, 600);
+// Восстанавливаем беседу только если пользователь сам включил локальную память.
+const hasRestoredConversation = restoreLocalConversation();
+if (!hasRestoredConversation) {
+  setTimeout(() => {
+    const hello = "Привет! Я Катарина. Рада нашей встрече! Можешь поговорить со мной.";
+    gesture('greeting');
+    addMessage(hello, 'katarina');
+    speak(hello);
+  }, 600);
+}
 
 // PWA: проверяем новую версию даже в установленном приложении.
 if ('serviceWorker' in navigator) {
