@@ -261,6 +261,21 @@
       <p class="memory-muted">Доступные навыки: локальный диалог, чтение вложений, OCR, расшифровка аудио, описание фото. Доступность моделей зависит от браузера.</p>
     </div>
   </details>
+  <details class="memory-panel" id="localModelPanel">
+    <summary>Интеллект Катарины · локальная модель</summary>
+    <div class="memory-body">
+      <p class="memory-muted">Экспериментальный режим без платного API. Модель загружается только после твоего нажатия и работает на устройстве. Для неё нужен браузер с WebGPU и достаточно свободной памяти. Небольшая модель может ошибаться и уступать большим нейросетям.</p>
+      <div class="memory-actions">
+        <button id="checkLocalModel" type="button">Проверить устройство</button>
+        <button id="loadLocalModel" type="button">Загрузить модель</button>
+      </div>
+      <label style="display:flex;gap:8px;align-items:center;color:#b6a995;font-size:13px">
+        <input id="useLocalModel" type="checkbox" style="width:auto;flex:none" disabled>
+        Использовать модель для ответов
+      </label>
+      <div id="localModelStatus" class="memory-muted" role="status" aria-live="polite">Не загружена · обычный бесплатный режим работает как прежде</div>
+    </div>
+  </details>
   <div class="attachment-toolbar">
     <button id="attachButton" class="attach-button" type="button">＋ Прикрепить</button>
     <input id="attachmentInput" type="file" accept="image/*,audio/*,video/*,.pdf,.doc,.docx,.txt,.md,.rtf,.csv,.json,.xls,.xlsx,.ppt,.pptx,.odt,.epub" multiple hidden>
@@ -522,6 +537,93 @@ function speak(text, emotion = 'warm') {
   speechSynthesis.speak(utter);
 }
 
+// Необязательное локальное языковое ядро WebLLM. Никакая модель не загружается без нажатия пользователя.
+const LOCAL_MODEL_ID = 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC';
+let localModelEngine = null;
+let localModelModulePromise = null;
+const localModelStatus = document.getElementById('localModelStatus');
+const loadLocalModelButton = document.getElementById('loadLocalModel');
+const checkLocalModelButton = document.getElementById('checkLocalModel');
+const useLocalModelToggle = document.getElementById('useLocalModel');
+
+async function checkLocalModelSupport() {
+  if (!navigator.gpu) {
+    localModelStatus.textContent = 'WebGPU не обнаружен. На этом браузере локальная модель недоступна; бесплатный обычный чат продолжит работать.';
+    return false;
+  }
+  try {
+    const adapter = await navigator.gpu.requestAdapter();
+    if (!adapter) throw new Error('GPU adapter unavailable');
+    localModelStatus.textContent = 'WebGPU доступен. Совместимость модели ещё проверяется при загрузке.';
+    return true;
+  } catch (error) {
+    console.warn('Katarina WebGPU check failed:', error);
+    localModelStatus.textContent = 'Браузер сообщил о WebGPU, но графический адаптер недоступен. Обычный чат продолжит работать.';
+    return false;
+  }
+}
+
+async function loadLocalModel() {
+  if (localModelEngine) {
+    localModelStatus.textContent = 'Модель уже загружена и готова.';
+    useLocalModelToggle.disabled = false;
+    return;
+  }
+  loadLocalModelButton.disabled = true;
+  checkLocalModelButton.disabled = true;
+  localModelStatus.textContent = 'Проверяю поддержку WebGPU…';
+  try {
+    if (!await checkLocalModelSupport()) return;
+    localModelStatus.textContent = 'Подключаю движок. Затем браузер загрузит файлы модели; размер может быть значительным.';
+    localModelModulePromise ||= import('https://esm.run/@mlc-ai/web-llm@0.2.89');
+    const webllm = await localModelModulePromise;
+    localModelStatus.textContent = 'Загружаю небольшую модель Qwen 0.5B… Не закрывай страницу. Первый запуск может занять время и трафик.';
+    localModelEngine = await webllm.CreateMLCEngine(LOCAL_MODEL_ID, {
+      initProgressCallback: (progress) => {
+        localModelStatus.textContent = progress?.text || 'Инициализация модели…';
+      }
+    });
+    useLocalModelToggle.disabled = false;
+    useLocalModelToggle.checked = true;
+    localModelStatus.textContent = 'Модель готова. Включено использование для новых ответов; при желании можно выключить переключатель.';
+  } catch (error) {
+    localModelEngine = null;
+    console.warn('Katarina local model load failed:', error);
+    localModelStatus.textContent = 'Не удалось загрузить модель: ' + (error?.message || 'неизвестная ошибка') + '. Можно продолжать обычный бесплатный чат.';
+  } finally {
+    loadLocalModelButton.disabled = false;
+    checkLocalModelButton.disabled = false;
+  }
+}
+
+async function getLocalModelReply(userText) {
+  const recent = conversationMemory.slice(-8).map(item => ({
+    role: item.role === 'assistant' ? 'assistant' : 'user',
+    content: item.content
+  }));
+  const messages = [
+    { role: 'system', content: 'Ты Катарина, доброжелательная русскоязычная помощница. Отвечай по существу, честно признавай неопределённость. Не утверждай, что проверила сайты, файлы или GitHub, если инструменты этого не делали. Не выдумывай факты. Для сложной задачи предложи безопасные последовательные шаги.' },
+    ...recent,
+    { role: 'user', content: userText }
+  ];
+  const result = await localModelEngine.chat.completions.create({
+    messages,
+    temperature: 0.65,
+    max_tokens: 420
+  });
+  const answer = result?.choices?.[0]?.message?.content?.trim();
+  if (!answer) throw new Error('Модель вернула пустой ответ');
+  return answer;
+}
+
+checkLocalModelButton.addEventListener('click', checkLocalModelSupport);
+loadLocalModelButton.addEventListener('click', loadLocalModel);
+useLocalModelToggle.addEventListener('change', () => {
+  localModelStatus.textContent = useLocalModelToggle.checked
+    ? 'Локальная модель будет отвечать на новые обычные сообщения.'
+    : 'Модель загружена, но выключена. Работает обычный бесплатный режим.';
+});
+
 // Бесплатный локальный режим: сообщения не отправляются на платные AI-сервера.
 async function callLLM(userText) {
   statusEl.textContent = 'Думаю…';
@@ -529,6 +631,15 @@ async function callLLM(userText) {
   await new Promise(resolve => setTimeout(resolve, 220));
   const notes = findExperience(userText);
   if (notes.length) return 'Вот сохранённые тобой заметки, связанные с запросом:\n• ' + notes.join('\n• ') + '\nЭто твои записи, а не независимо проверенные факты.';
+  if (localModelEngine && useLocalModelToggle.checked) {
+    try {
+      return await getLocalModelReply(userText);
+    } catch (error) {
+      console.warn('Katarina local model response failed:', error);
+      localModelStatus.textContent = 'Ошибка ответа модели. Переключаюсь на обычный бесплатный режим.';
+      useLocalModelToggle.checked = false;
+    }
+  }
   return freeLocalReply(userText);
 }
 
