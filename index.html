@@ -731,6 +731,22 @@ async function transcribeAttachment(file){
     return 'Расшифровка аудио:\n'+String(result.text||'Речь не распознана.').slice(0,16000);
   }catch(error){localTranscriber=null;console.warn('Local audio transcription failed',error);return 'Аудиофайл прикреплён, но расшифровка не удалась. Проверь интернет, свободную память и формат записи.';}
 }
+let localCaptioner=null;
+async function describeAttachmentImage(file){
+  if(!localCaptioner && !window.confirm('Попробовать описать фото? Бесплатная модель загрузится на устройство. Потребуется интернет и свободная память. Описание может быть на английском.'))return 'Визуальное описание пропущено.';
+  if(file.size>15*1024*1024)return 'Для описания выбери изображение до 15 МБ.';
+  const url=URL.createObjectURL(file);
+  try{
+    if(!localCaptioner){
+      const {pipeline}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
+      localCaptioner=await pipeline('image-to-text','Xenova/vit-gpt2-image-captioning',{dtype:'q8',device:'wasm'});
+    }
+    const result=await localCaptioner(url,{max_new_tokens:40});
+    const caption=result && result[0] && result[0].generated_text;
+    return caption?'Описание изображения (английский, может ошибаться): '+caption:'Описание не получено.';
+  }catch(error){localCaptioner=null;console.warn('Image caption failed',error);return 'Визуальное описание не удалось. Проверь интернет и память устройства.';}
+  finally{URL.revokeObjectURL(url);}
+}
 async function extractAttachmentText(item){
   const file=item.file,type=file.type||'',name=file.name.toLowerCase();
   if(type.startsWith('text/')||/\.(txt|md|csv|json|rtf|xml|html)$/i.test(name)){
@@ -755,8 +771,10 @@ async function extractAttachmentText(item){
     return book.SheetNames.slice(0,6).map(sheet=>'[Лист: '+sheet+']\n'+XLSX.utils.sheet_to_csv(book.Sheets[sheet])).join('\n').slice(0,16000);
   }
   if(type.startsWith('image/')){
-    try{const Tesseract=await loadScriptOnce('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js','Tesseract');const result=await Tesseract.recognize(file,'rus+eng');return 'Распознанный текст с изображения:\n'+String(result.data.text||'').slice(0,10000);}
-    catch(error){return 'Изображение прикреплено, но распознавание текста сейчас недоступно. Визуальное описание изображения пока не поддерживается.';}
+    let ocr='';
+    try{const Tesseract=await loadScriptOnce('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js','Tesseract');const result=await Tesseract.recognize(file,'rus+eng');ocr=String(result.data.text||'').trim().slice(0,10000);}catch(error){console.warn('Image OCR failed',error);}
+    const caption=await describeAttachmentImage(file);
+    return 'Текст на изображении: '+(ocr||'не найден или не распознан.')+'\n'+caption;
   }
   if(type.startsWith('audio/')||/\.(mp3|wav|m4a|ogg|webm|aac|flac)$/i.test(name))return await transcribeAttachment(file);
   if(type.startsWith('video/'))return 'Видеофайл прикреплён. Автоматический анализ сцен пока не подключён.';
@@ -775,7 +793,7 @@ function analyzeAttachmentContents(userPrompt, files) {
   const prompt=String(userPrompt||'').trim();
   const readable=files.filter(file=>file.text && !/^(?:Аудиофайл прикреплён|Видеофайл прикреплён|Изображение прикреплено|Файл прикреплён|Не удалось прочитать содержимое)/i.test(file.text));
   if(!readable.length) {
-    return 'Я вижу вложения, но пока не смогла извлечь из них текст. '+files.map(file=>'«'+file.name+'»: '+(file.text||'Содержимое недоступно.')).join('\n')+' Для аудио, видео и описания изображения нужны отдельные локальные модели — они ещё не подключены. Файлы не отправлялись платному AI-сервису.';
+    return 'Я вижу вложения, но пока не смогла извлечь из них текст. '+files.map(file=>'«'+file.name+'»: '+(file.text||'Содержимое недоступно.')).join('\n')+' Для аудио и изображений локальные модели доступны по согласию; видео пока не анализируется. Файлы не отправлялись платному AI-сервису.';
   }
   const reports=readable.map(file=>{
     const raw=String(file.text||'').replace(/\r/g,'');
@@ -810,7 +828,7 @@ function analyzeAttachmentContents(userPrompt, files) {
     }
     if(report.raw.length>=15900)out.push('Примечание: извлечение ограничено примерно 16 000 символами на файл; остальная часть могла не попасть в анализ.');
   }
-  if(files.length>readable.length)out.push('\nЧасть вложений не удалось прочитать как текст. Фото могут дать OCR-текст, но Катарина пока не описывает визуальные сцены; видео не разбирает.');
+  if(files.length>readable.length)out.push('\nЧасть вложений не удалось прочитать как текст. Видео пока не разбирается автоматически.');
   if(isQuestion)out.push('\nЭто поиск текстовых совпадений, а не гарантированный ответ по смыслу. Если нужного факта в найденных фрагментах нет, я не буду его придумывать.');
   return out.join('\n');
 }
