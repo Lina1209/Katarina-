@@ -1,4 +1,4 @@
-const CACHE = 'katarina-v18';
+const CACHE = 'katarina-v19';
 const base = self.registration.scope;
 const CORE_ASSETS = [
   base,
