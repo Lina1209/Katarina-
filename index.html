@@ -513,6 +513,87 @@ async function getWeatherReply(userText) {
   return parts.join(' ');
 }
 
+function isTimeQuestion(text) {
+  return /который час|сколько времени|местное время|время в городе|время сейчас в|время в\s+[а-яё]/i.test(String(text || ''));
+}
+
+function isCurrencyQuestion(text) {
+  return /курс валют|курс доллара|курс евро|сколько стоит .* в |сколько будет .* в |конвертируй|переведи\s+[\d\s.,]+\s*(?:доллар|евро|рубл|тенге|фунт|йен|юан)/i.test(String(text || '').toLocaleLowerCase('ru-RU'));
+}
+
+function isCalculationQuestion(text) {
+  const value=String(text || '').trim().toLocaleLowerCase('ru-RU');
+  if (/сколько будет|посчитай|вычисли|рассчитай|чему равно/.test(value)) return true;
+  return /^\s*-?\d+(?:[.,]\d+)?\s*[+\-*/×÷]\s*-?\d+(?:[.,]\d+)?(?:\s*[+\-*/×÷]\s*-?\d+(?:[.,]\d+)?)*\s*[?=]?\s*$/.test(value);
+}
+
+function calculateExpression(text) {
+  let source=String(text || '').toLocaleLowerCase('ru-RU')
+    .replace(/сколько будет|посчитай|вычисли|рассчитай|чему равно|пожалуйста/gi,'')
+    .replace(/[?=]/g,'').replace(/,/g,'.').replace(/×/g,'*').replace(/÷/g,'/');
+  if (!/^[\d\s.+\-*/()]+$/.test(source)) return 'Я могу посчитать простое арифметическое выражение. Напиши, например: 125 × 8 + 40.';
+  let index=0;
+  function spaces(){while(/\s/.test(source[index]||''))index++;}
+  function factor(){
+    spaces();
+    if(source[index]==='+'){index++;return factor();}
+    if(source[index]==='-'){index++;return -factor();}
+    if(source[index]==='('){index++;const v=expr();spaces();if(source[index]!==')')throw Error('Скобки не закрыты');index++;return v;}
+    const m=source.slice(index).match(/^(?:\d+(?:\.\d*)?|\.\d+)/);
+    if(!m)throw Error('Ожидается число');
+    index+=m[0].length;return Number(m[0]);
+  }
+  function term(){let v=factor();while(true){spaces();const op=source[index];if(op!=='*'&&op!=='/')break;index++;const n=factor();if(op==='/'&&n===0)throw Error('На ноль делить нельзя');v=op==='*'?v*n:v/n;}return v;}
+  function expr(){let v=term();while(true){spaces();const op=source[index];if(op!=='+'&&op!=='-')break;index++;const n=term();v=op==='+'?v+n:v-n;}return v;}
+  try{const result=expr();spaces();if(index!==source.length||!Number.isFinite(result))throw Error('Некорректное выражение');return 'Получилось: '+new Intl.NumberFormat('ru-RU',{maximumFractionDigits:8}).format(result)+'.';}
+  catch(error){return error.message==='На ноль делить нельзя'?'На ноль делить нельзя.': 'Не удалось разобрать пример. Напиши его, например: (125 + 40) × 8.';}
+}
+
+function currencyCode(text) {
+  const s=String(text||'').toLocaleLowerCase('ru-RU');
+  const map=[
+    [/тенге|казахстанск\w*\s+тенге|\bkzt\b/,'KZT'],
+    [/доллар|долларов|доллара|\busd\b/,'USD'],
+    [/евро|\beur\b/,'EUR'],[/рубл|рублей|рубля|\brub\b/,'RUB'],
+    [/фунт|стерлинг|\bgbp\b/,'GBP'],[/юан|\bcny\b/,'CNY'],
+    [/йен|\bjpy\b/,'JPY'],[/франк|\bchf\b/,'CHF'],
+    [/лир|\btry\b/,'TRY'],[/гривн|\buah\b/,'UAH']
+  ];
+  return map.find(([re])=>re.test(s))?.[1]||null;
+}
+
+async function getCurrencyReply(userText) {
+  const text=String(userText||'');
+  const codes=[...new Set((text.match(/\b(?:KZT|USD|EUR|RUB|GBP|CNY|JPY|CHF|TRY|UAH)\b/gi)||[]).map(x=>x.toUpperCase()))];
+  const named=[...text.matchAll(/доллар\w*|евро|рубл\w*|тенге|фунт\w*|юан\w*|йен\w*|франк\w*|лир\w*|гривн\w*/gi)].map(x=>x[0]);
+  const allCodes=[...new Set([...codes,...named.map(currencyCode).filter(Boolean)])];
+  let amountMatch=text.match(/(-?\d+(?:[.,]\d+)?)\s*(?:доллар\w*|евро|рубл\w*|тенге|фунт\w*|юан\w*|йен\w*|франк\w*|лир\w*|гривн\w*|USD|EUR|RUB|KZT|GBP|CNY|JPY|CHF|TRY|UAH)/i);
+  let amount=amountMatch?Number(amountMatch[1].replace(',','.')):1;
+  const from=allCodes[0]||'USD', to=allCodes[1]||(from==='KZT'?'USD':'KZT');
+  const response=await fetch('https://api.frankfurter.dev/v1/latest?base='+encodeURIComponent(from)+'&symbols='+encodeURIComponent(to));
+  if(!response.ok)throw Error('Курс валют временно недоступен');
+  const data=await response.json(), rate=data.rates?.[to];
+  if(!Number.isFinite(rate))throw Error('Не удалось получить этот курс');
+  return new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(amount)+' '+from+' ≈ '+new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(amount*rate)+' '+to+'. Курс на '+data.date+' по данным Frankfurter. Значение ориентировочное, без комиссий банка.';
+}
+
+async function getLocalTimeReply(userText) {
+  const original=String(userText||'');
+  let place=original.replace(/^(?:а\s+)?(?:скажи[, ]*)?/i,'')
+    .replace(/который час|сколько времени|местное время|время сейчас|время в городе|время в/gi,'')
+    .replace(/[?!.]/g,' ').trim();
+  if(!place||/здесь|у меня|сейчас/i.test(place)) {
+    const now=new Date();
+    return 'Сейчас у тебя '+new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',timeZoneName:'short'}).format(now)+'.';
+  }
+  const geoResponse=await fetch('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(place)+'&count=1&language=ru&format=json');
+  if(!geoResponse.ok)throw Error('Не удалось найти часовой пояс города');
+  const geo=await geoResponse.json(), city=geo.results?.[0];
+  if(!city?.timezone)return 'Не смогла определить часовой пояс. Уточни название города и страну.';
+  const now=new Date();
+  return 'В городе '+city.name+' сейчас '+new Intl.DateTimeFormat('ru-RU',{dateStyle:'long',hour:'2-digit',minute:'2-digit',timeZone:city.timezone}).format(now)+'.';
+}
+
 function freeLocalReply(userText) {
   const text = String(userText || '').trim();
   const lower = text.toLocaleLowerCase('ru-RU');
@@ -599,19 +680,19 @@ async function handleSend(text) {
   try {
     let reply;
     if (isWeatherQuestion(text)) {
-      try {
-        reply = await getWeatherReply(text);
-      } catch (error) {
-        console.warn('Katarina weather lookup failed:', error);
-        reply = 'Я поняла, что ты спрашиваешь о погоде, но сейчас не смогла получить свежий прогноз. Проверь подключение к интернету или попробуй повторить запрос чуть позже.';
-      }
+      try { reply = await getWeatherReply(text); }
+      catch (error) { console.warn('Katarina weather lookup failed:', error); reply = 'Я поняла, что ты спрашиваешь о погоде, но сейчас не смогла получить свежий прогноз. Проверь интернет и попробуй ещё раз.'; }
+    } else if (isTimeQuestion(text)) {
+      try { reply = await getLocalTimeReply(text); }
+      catch (error) { console.warn('Katarina time lookup failed:', error); reply = 'Сейчас не удалось определить время для этого города. Уточни его название и попробуй ещё раз.'; }
+    } else if (isCurrencyQuestion(text)) {
+      try { reply = await getCurrencyReply(text); }
+      catch (error) { console.warn('Katarina currency lookup failed:', error); reply = 'Не получилось получить свежий курс валют. Попробуй повторить запрос позже.'; }
+    } else if (isCalculationQuestion(text)) {
+      reply = calculateExpression(text);
     } else {
-      try {
-        reply = await callLLM(text);
-      } catch (error) {
-        console.warn('Katarina local reply fallback:', error);
-        reply = freeLocalReply(text);
-      }
+      try { reply = await callLLM(text); }
+      catch (error) { console.warn('Katarina local reply fallback:', error); reply = freeLocalReply(text); }
     }
     addMessage(reply, 'katarina');
     const emotion = emotionForText(reply);
