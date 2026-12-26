@@ -718,12 +718,22 @@ async function readGithubChangeFiles() {
     if(paths.length>5) throw new Error('За один раз можно загрузить не более пяти файлов.');
     for(const path of paths) {
       if(path.startsWith('/') || path.includes('..') || path.includes('\\') || path.length>180) throw new Error('Недопустимый путь: '+path);
-      const url='https://raw.githubusercontent.com/'+repo.split('/').map(encodeURIComponent).join('/')+'/'+branch.split('/').map(encodeURIComponent).join('/')+'/'+path.split('/').map(encodeURIComponent).join('/');
-      const response=await fetch(url);
-      if(!response.ok) throw new Error('Не удалось прочитать '+path+' (HTTP '+response.status+').');
-      const original=await response.text();
+      let original, expectedSha;
+      try {
+        const result = await katarinaWorkerRequest('/github/file', { repository: repo, ref: branch, path });
+        original = result.content;
+        expectedSha = result.sha;
+      } catch (workerError) {
+        const url='https://raw.githubusercontent.com/'+repo.split('/').map(encodeURIComponent).join('/')+'/'+branch.split('/').map(encodeURIComponent).join('/')+'/'+path.split('/').map(encodeURIComponent).join('/');
+        const response=await fetch(url);
+        if(!response.ok) throw new Error('Worker: '+workerError.message+'. Не удалось прочитать '+path+' из публичного GitHub (HTTP '+response.status+').');
+        original=await response.text();
+        const apiUrl='https://api.github.com/repos/'+repo.split('/').map(encodeURIComponent).join('/')+'/contents/'+path.split('/').map(encodeURIComponent).join('/')+'?ref='+encodeURIComponent(branch);
+        const metaResponse=await fetch(apiUrl,{headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}});
+        if(metaResponse.ok){const meta=await metaResponse.json();expectedSha=meta.sha;}
+      }
       if(original.length>45000) throw new Error(path+' больше 45 КБ. Для безопасного черновика пока поддерживаются файлы до 45 КБ.');
-      const item={path,original,draft:original};
+      const item={path,original,draft:original,expectedSha};
       githubDraftFiles.push(item);
       const card=document.createElement('section');
       card.style.cssText='display:grid;gap:6px;border:1px solid #66533b;border-radius:10px;padding:10px';
@@ -944,15 +954,36 @@ async function inspectPublicGithubRepo() {
 }
 
 
+const KATARINA_GITHUB_WORKER_URL = 'https://katarina-github-write.haritonova-lyudm.workers.dev';
+async function katarinaWorkerRequest(route, payload) {
+  const response = await fetch(KATARINA_GITHUB_WORKER_URL + route, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Защищённый GitHub Worker ответил HTTP ' + response.status);
+  return data;
+}
+
 async function loadPublicGithubBranches() {
   loadGithubBranchesButton.disabled = true;
   githubBranchesStatus.textContent = 'Читаю список веток…';
   try {
     const parsed = parsePublicGithubRepo(githubRepoInput.value);
-    const url = 'https://api.github.com/repos/' + encodeURIComponent(parsed.owner) + '/' + encodeURIComponent(parsed.repo) + '/branches?per_page=100';
-    const response = await fetch(url, { headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } });
-    if (!response.ok) throw new Error(response.status === 404 ? 'Репозиторий не найден или закрыт.' : response.status === 403 ? 'GitHub ограничил частоту запросов.' : 'GitHub ответил с кодом ' + response.status);
-    const branches = await response.json();
+    let branches = [];
+    let source = 'защищённого Worker';
+    try {
+      const result = await katarinaWorkerRequest('/github/branches', { repository: parsed.owner + '/' + parsed.repo, ref: 'main' });
+      branches = result.branches || [];
+    } catch (workerError) {
+      source = 'публичного GitHub API';
+      const url = 'https://api.github.com/repos/' + encodeURIComponent(parsed.owner) + '/' + encodeURIComponent(parsed.repo) + '/branches?per_page=100';
+      const response = await fetch(url, { headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } });
+      if (!response.ok) throw new Error('Worker: ' + workerError.message + '. Публичное чтение тоже не удалось (HTTP ' + response.status + ').');
+      branches = await response.json();
+    }
     if (!Array.isArray(branches) || !branches.length) throw new Error('GitHub не вернул ветки.');
     githubBaseBranch.replaceChildren();
     for (const item of branches) {
@@ -963,7 +994,7 @@ async function loadPublicGithubBranches() {
       githubBaseBranch.append(option);
     }
     githubBranchRepo = parsed.owner + '/' + parsed.repo;
-    githubBranchesStatus.textContent = 'Найдено веток: ' + branches.length + '. Только чтение; ветки не создавались и не изменялись.';
+    githubBranchesStatus.textContent = 'Найдено веток: ' + branches.length + ' · источник: ' + source + '. Только чтение; ветки не создавались и не изменялись.';
   } catch (error) {
     githubBranchesStatus.textContent = error?.message || 'Не удалось прочитать ветки.';
   } finally {
