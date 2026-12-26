@@ -4,7 +4,26 @@ const enc=s=>new TextEncoder().encode(s);
 function b64bytes(s){s=s.replace(/-/g,"+").replace(/_/g,"/");s+="=".repeat((4-s.length%4)%4);return Uint8Array.from(atob(s),c=>c.charCodeAt(0));}
 function part(s){return JSON.parse(new TextDecoder().decode(b64bytes(s)));}
 function b64url(bytes){let b="";for(const x of new Uint8Array(bytes))b+=String.fromCharCode(x);return btoa(b).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");}
-function pemBytes(p){return Uint8Array.from(atob(p.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"")),c=>c.charCodeAt(0)).buffer;}
+function derLen(n){
+ if(n<128)return Uint8Array.of(n);
+ const a=[];while(n){a.unshift(n&255);n>>=8;}
+ return Uint8Array.of(0x80|a.length,...a);
+}
+function joinBytes(...parts){const n=parts.reduce((s,p)=>s+p.length,0),out=new Uint8Array(n);let at=0;for(const p of parts){out.set(p,at);at+=p.length;}return out;}
+function pkcs1ToPkcs8(der){
+ const algorithm=Uint8Array.of(0x30,0x0d,0x06,0x09,0x2a,0x86,0x48,0x86,0xf7,0x0d,0x01,0x01,0x01,0x05,0x00);
+ const octets=joinBytes(Uint8Array.of(0x04),derLen(der.length),der);
+ const body=joinBytes(Uint8Array.of(0x02,0x01,0x00),algorithm,octets);
+ return joinBytes(Uint8Array.of(0x30),derLen(body.length),body).buffer;
+}
+function pemBytes(p){
+ const m=String(p).trim().match(/^-----BEGIN ([A-Z ]+)-----([\\s\\S]*?)-----END \\1-----$/);
+ if(!m)throw Error("Invalid GitHub App private key PEM.");
+ const label=m[1],der=Uint8Array.from(atob(m[2].replace(/\\s/g,"")),c=>c.charCodeAt(0));
+ if(label==="PRIVATE KEY")return der.buffer;
+ if(label==="RSA PRIVATE KEY")return pkcs1ToPkcs8(der);
+ throw Error("Unsupported private key format. Use the unencrypted RSA PEM downloaded from GitHub.");
+}
 function reply(data,status,origin){return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","access-control-allow-origin":origin,"access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"content-type, cf-access-jwt-assertion","vary":"Origin"}});}
 async function ownerAccess(req,e){
  const t=req.headers.get("cf-access-jwt-assertion");if(!t||!e.ACCESS_TEAM_DOMAIN||!e.ACCESS_AUD||!e.OWNER_EMAIL)throw Error("Cloudflare Access is not configured.");
@@ -28,7 +47,7 @@ async function api(t,path,options={}){
  const d=r.status===204?null:await r.json().catch(()=>({}));if(!r.ok){const x=Error(d?.message||"GitHub API error "+r.status);x.status=r.status;throw x;}return d;
 }
 const pathUrl=p=>p.split("/").map(encodeURIComponent).join("/");
-function validPath(p){if(typeof p!=="string"||!p||p.length>240||p.startsWith("/")||p.includes("\\")||p.split("/").some(x=>!x||x==="."||x==="..")||/(^|\/)(\.env|secrets?)(\/|$)/i.test(p)||/(^|\/)(id_rsa|.*\.pem|.*\.key)$/i.test(p)||p.startsWith(".github/workflows/")||p===".gitmodules")throw Error("File path is not allowed.");}
+function validPath(p){if(typeof p!=="string"||!p||p.length>240||p.startsWith("/")||p.includes("\\")||p.split("/").some(x=>!x||x==="."||x==="..")||/(^|\/)(\.env|secrets?)(\/|$)/i.test(p)||/(^|\/)(id_rsa|.*\.pem|.*\.key)$/i.test(p)||(p===".github/workflows"||p.startsWith(".github/workflows/"))||p===".gitmodules")throw Error("File path is not allowed.");}
 async function write(req,e,origin){
  await ownerAccess(req,e);
  const raw=await req.text();if(enc(raw).byteLength>MAX_BODY)return reply({error:"Request too large."},413,origin);
