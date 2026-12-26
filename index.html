@@ -282,6 +282,8 @@
         <button id="inspectGithubRepo" type="button">Изучить проект</button>
         <div id="githubInspectStatus" class="memory-muted" role="status" aria-live="polite">Проверка доступна после загрузки локальной модели.</div>
         <button id="saveGithubReport" type="button" hidden>Сохранить отчёт в журнал</button>
+        <button id="createGithubFixPlan" type="button" hidden>Составить план исправлений</button>
+        <div id="githubFixPlan" class="memory-muted" style="white-space:pre-wrap"></div>
         <div id="githubReviewJournal" style="display:grid;gap:8px"></div>
       </div>
     </div>
@@ -631,7 +633,10 @@ const githubRepoInput = document.getElementById('githubRepoInput');
 const inspectGithubRepoButton = document.getElementById('inspectGithubRepo');
 const githubInspectStatus = document.getElementById('githubInspectStatus');
 const saveGithubReportButton = document.getElementById('saveGithubReport');
+const createGithubFixPlanButton = document.getElementById('createGithubFixPlan');
+const githubFixPlan = document.getElementById('githubFixPlan');
 const githubReviewJournal = document.getElementById('githubReviewJournal');
+let lastGithubPlan = '';
 const GITHUB_REVIEW_JOURNAL_KEY = 'katarina-project-reviews-v1';
 let lastGithubReport = null;
 
@@ -788,6 +793,9 @@ async function inspectPublicGithubRepo() {
     githubInspectStatus.textContent = 'Передаю выбранные фрагменты локальной модели для анализа…';
     const reply = await getLocalModelReply(prompt, false);
     lastGithubReport = { repo: owner + '/' + repo, summary: reply.slice(0, 5000), files: selected.map(file => file.path).slice(0, 5) };
+    lastGithubPlan = '';
+    githubFixPlan.textContent = '';
+    createGithubFixPlanButton.hidden = false;
     saveGithubReportButton.hidden = false;
     addMessage('Предварительный обзор GitHub · ' + owner + '/' + repo + '\\n' + reply, 'katarina');
     speak(reply, emotionForText(reply));
@@ -799,6 +807,30 @@ async function inspectPublicGithubRepo() {
     inspectGithubRepoButton.disabled = false;
   }
 }
+
+async function createGithubFixPlan() {
+  if (!lastGithubReport) return;
+  if (!localModelEngine || !useLocalModelToggle.checked) {
+    githubInspectStatus.textContent = 'Для составления плана загрузи и включи локальную модель.';
+    return;
+  }
+  createGithubFixPlanButton.disabled = true;
+  githubInspectStatus.textContent = 'Составляю безопасный план…';
+  try {
+    const prompt = 'На основе этого предварительного обзора составь конкретный безопасный план исправлений для репозитория ' + lastGithubReport.repo + '. Обзор: \\n' + lastGithubReport.summary + '\\nУсловия: 1) сначала перепроверки и сбор недостающего контекста; 2) перечисли точные файлы, которые предположительно потребуется менять, и цель каждого изменения; если файл не подтверждён, пометь как неизвестный; 3) порядок маленьких независимых шагов; 4) тесты и критерии успеха для каждого шага; 5) риски и откат; 6) что нельзя менять без отдельного согласия. Не придумывай содержание не просмотренных файлов и не утверждай, что исправление уже сделано. В конце сформулируй отдельный запрос разрешения с точным перечнем файлов и действий. Сам план ничего не применяет.';
+    const plan = await getLocalModelReply(prompt, false);
+    lastGithubPlan = plan.slice(0, 6000);
+    githubFixPlan.textContent = 'ПЛАН ИЗМЕНЕНИЙ\\n\\n' + lastGithubPlan + '\\n\\nВАЖНО: сейчас Катарина только составляет план. Она не записывает файлы, не создаёт коммиты и не публикует изменения. Перед реальным изменением потребуется отдельное подтверждение для конкретных файлов и подключённый безопасный механизм записи.';
+    if (lastGithubReport) lastGithubReport.plan = lastGithubPlan;
+    githubInspectStatus.textContent = 'План готов. Ничего в репозитории не изменено.';
+  } catch (error) {
+    githubInspectStatus.textContent = error?.message || 'Не удалось составить план.';
+  } finally {
+    createGithubFixPlanButton.disabled = false;
+  }
+}
+
+createGithubFixPlanButton.addEventListener('click', createGithubFixPlan);
 
 inspectGithubRepoButton.addEventListener('click', inspectPublicGithubRepo);
 
