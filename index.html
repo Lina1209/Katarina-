@@ -708,6 +708,29 @@ function loadScriptOnce(src,globalName){
     script.onerror=()=>reject(new Error('Не удалось загрузить библиотеку'));document.head.appendChild(script);
   });
 }
+// Локальная расшифровка: модель загружается только после согласия.
+let localTranscriber=null;
+async function transcribeAttachment(file){
+  if(!localTranscriber && !window.confirm('Для расшифровки загрузить бесплатную модель Whisper? Потребуется интернет, место и память устройства. Аудио обрабатывается в браузере.'))return 'Аудиофайл прикреплён. Расшифровка отменена.';
+  if(file.size>40*1024*1024)return 'Аудиофайл прикреплён. Для локальной расшифровки выбери файл до 40 МБ.';
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)throw new Error('Web Audio недоступен');
+    const ctx=new AC();let decoded;
+    try{decoded=await ctx.decodeAudioData(await file.arrayBuffer());}finally{await ctx.close();}
+    if(decoded.duration>120)return 'Аудиофайл прикреплён. Для этого режима выбери запись до 2 минут.';
+    const rate=16000;
+    const offline=new OfflineAudioContext(1,Math.ceil(decoded.duration*rate),rate);
+    const source=offline.createBufferSource();source.buffer=decoded;source.connect(offline.destination);source.start();
+    const mono=await offline.startRendering();
+    if(!localTranscriber){
+      const {pipeline}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
+      localTranscriber=await pipeline('automatic-speech-recognition','Xenova/whisper-tiny',{dtype:'q8',device:'wasm'});
+    }
+    const result=await localTranscriber(mono.getChannelData(0),{language:'russian',task:'transcribe',chunk_length_s:30,stride_length_s:5});
+    return 'Расшифровка аудио:\n'+String(result.text||'Речь не распознана.').slice(0,16000);
+  }catch(error){localTranscriber=null;console.warn('Local audio transcription failed',error);return 'Аудиофайл прикреплён, но расшифровка не удалась. Проверь интернет, свободную память и формат записи.';}
+}
 async function extractAttachmentText(item){
   const file=item.file,type=file.type||'',name=file.name.toLowerCase();
   if(type.startsWith('text/')||/\.(txt|md|csv|json|rtf|xml|html)$/i.test(name)){
@@ -735,7 +758,7 @@ async function extractAttachmentText(item){
     try{const Tesseract=await loadScriptOnce('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js','Tesseract');const result=await Tesseract.recognize(file,'rus+eng');return 'Распознанный текст с изображения:\n'+String(result.data.text||'').slice(0,10000);}
     catch(error){return 'Изображение прикреплено, но распознавание текста сейчас недоступно. Визуальное описание изображения пока не поддерживается.';}
   }
-  if(type.startsWith('audio/'))return 'Аудиофайл прикреплён. Автоматическая расшифровка загруженного аудио пока не подключена.';
+  if(type.startsWith('audio/')||/\.(mp3|wav|m4a|ogg|webm|aac|flac)$/i.test(name))return await transcribeAttachment(file);
   if(type.startsWith('video/'))return 'Видеофайл прикреплён. Автоматический анализ сцен пока не подключён.';
   return 'Файл прикреплён. Извлечение содержимого этого формата пока не подключено.';
 }
@@ -787,7 +810,7 @@ function analyzeAttachmentContents(userPrompt, files) {
     }
     if(report.raw.length>=15900)out.push('Примечание: извлечение ограничено примерно 16 000 символами на файл; остальная часть могла не попасть в анализ.');
   }
-  if(files.length>readable.length)out.push('\nЧасть вложений не удалось прочитать как текст. Фото могут дать OCR-текст, но Катарина пока не описывает визуальные сцены; аудио не расшифровывает, видео не разбирает.');
+  if(files.length>readable.length)out.push('\nЧасть вложений не удалось прочитать как текст. Фото могут дать OCR-текст, но Катарина пока не описывает визуальные сцены; видео не разбирает.');
   if(isQuestion)out.push('\nЭто поиск текстовых совпадений, а не гарантированный ответ по смыслу. Если нужного факта в найденных фрагментах нет, я не буду его придумывать.');
   return out.join('\n');
 }
