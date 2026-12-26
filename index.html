@@ -518,7 +518,7 @@ function isTimeQuestion(text) {
 }
 
 function isCurrencyQuestion(text) {
-  return /курс валют|курс доллара|курс евро|сколько стоит .* в |сколько будет .* в |конвертируй|переведи\s+[\d\s.,]+\s*(?:доллар|евро|рубл|тенге|фунт|йен|юан)/i.test(String(text || '').toLocaleLowerCase('ru-RU'));
+  return /курс валют|курс доллара|курс евро|сколько стоит .* в |сколько будет .* в |конвертируй|переведи\s+[\d\s.,]+\s*(?:доллар|евро|рубл|тенге|фунт|йен|юан)|\d+(?:[.,]\d+)?\s*(?:доллар\w*|евро|рубл\w*|тенге|фунт\w*|йен\w*|юан\w*)\s+в\s+/i.test(String(text || '').toLocaleLowerCase('ru-RU'));
 }
 
 function isCalculationQuestion(text) {
@@ -581,6 +581,7 @@ async function getLocalTimeReply(userText) {
   const original=String(userText||'');
   let place=original.replace(/^(?:а\s+)?(?:скажи[, ]*)?/i,'')
     .replace(/который час|сколько времени|местное время|время сейчас|время в городе|время в/gi,'')
+    .replace(/^[, ]*в\s+/i,'')
     .replace(/[?!.]/g,' ').trim();
   if(!place||/здесь|у меня|сейчас/i.test(place)) {
     const now=new Date();
