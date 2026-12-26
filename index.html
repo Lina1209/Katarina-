@@ -277,7 +277,7 @@
       <div id="localModelStatus" class="memory-muted" role="status" aria-live="polite">Не загружена · обычный бесплатный режим работает как прежде</div>
       <div style="border-top:1px solid #3a322c;padding-top:10px;display:grid;gap:8px">
         <strong style="color:var(--gold)">Чтение открытого GitHub-проекта</strong>
-        <p class="memory-muted">Только чтение публичных репозиториев. Катарина просмотрит структуру и несколько исходных файлов, затем попросит локальную модель провести предварительный разбор. Ничего не изменяет и не запускает.</p>
+        <p class="memory-muted">Катарина просмотрит доступный репозиторий и несколько исходных файлов. Публичные проекты читаются напрямую; закрытые — через защищённый Worker после входа владельца. Код не запускается.</p>
         <input id="githubRepoInput" type="url" placeholder="https://github.com/owner/repository" aria-label="Ссылка на публичный GitHub-репозиторий">
         <button id="inspectGithubRepo" type="button">Изучить проект</button>
         <div id="githubInspectStatus" class="memory-muted" role="status" aria-live="polite">Проверка доступна после загрузки локальной модели.</div>
@@ -286,7 +286,7 @@
         <div id="githubFixPlan" class="memory-muted" style="white-space:pre-wrap"></div>
         <div id="githubBranchTools" style="border-top:1px solid #3a322c;padding-top:10px;display:grid;gap:8px">
           <strong style="color:var(--gold)">Безопасная подготовка изменений</strong>
-          <p class="memory-muted">Можно прочитать публичные ветки и подготовить точный запрос. Это не меняет GitHub. Запись в отдельную ветку возможна только после просмотра полного diff и отдельного подтверждения каждого файла через защищённое подключение.</p>
+          <p class="memory-muted">Можно прочитать ветки и файлы публичного или закрытого проекта. Запись возможна только после просмотра diff, подтверждения каждого файла и отдельного подтверждения записи. Изменения попадут только в новую ветку.</p>
           <button id="loadGithubBranches" type="button">Прочитать ветки проекта</button>
           <label class="memory-muted" for="githubBaseBranch">Исходная ветка</label>
           <select id="githubBaseBranch" style="width:100%;padding:10px;border-radius:10px;background:#221c18;color:var(--cream);border:1px solid #66533b"><option value="">Сначала прочитай ветки</option></select>
@@ -302,7 +302,7 @@
 
           <div style="border-top:1px solid #3a322c;padding-top:10px;display:grid;gap:8px">
             <strong style="color:var(--gold)">Файлы и построчный просмотр изменений</strong>
-            <p class="memory-muted">Катарина загрузит исходные файлы выбранной публичной ветки. Ты сможешь внести или вставить исправления в черновик, увидеть сравнение и отдельно отметить каждый файл. Здесь ничего не записывается в GitHub.</p>
+            <p class="memory-muted">Катарина загрузит исходные файлы выбранной ветки. Ты сможешь проверить или изменить черновики, увидеть diff и отдельно подтвердить каждый файл. Запись запускается отдельной кнопкой и только в новую ветку.</p>
             <button id="readGithubChangeFiles" type="button">Загрузить исходные файлы</button>
             <div id="githubFileDraftStatus" class="memory-muted" role="status" aria-live="polite">Сначала укажи файлы выше и загрузи ветки.</div>
             <div id="githubFileDrafts" style="display:grid;gap:12px"></div>
@@ -713,6 +713,9 @@ async function readGithubChangeFiles() {
   githubFileDraftStatus.textContent = 'Загружаю точные версии файлов…';
   githubFileDrafts.replaceChildren();
   githubDiffPacket.textContent = '';
+  githubDiffReadySignature = '';
+  githubWriteConsent.checked = false;
+  githubWriteStatus.textContent = 'Запись не выполняется без отдельного подтверждения.';
   githubDraftFiles = [];
   try {
     const repo = githubBranchRepo;
