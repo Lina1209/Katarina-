@@ -446,18 +446,20 @@ async function callLLM(userText) {
 }
 
 function isWeatherQuestion(text) {
-  return /\\bпогод[ауые]?\\b|температур[ауые]?|прогноз|ид[её]т ли дождь|будет ли снег/i.test(String(text || '').toLocaleLowerCase('ru-RU'));
+  return /\bпогод[ауые]?\b|температур[ауые]?|прогноз|ид[её]т ли дождь|будет ли снег/i.test(String(text || '').toLocaleLowerCase('ru-RU'));
 }
 
 function extractWeatherLocation(text) {
-  let place = String(text || '')
-    .replace(/^(?:а\\s+)?(?:скажи[, ]*)?/i, '')
-    .replace(/(?:какая|какая сейчас|какая будет|что за)?\\s*(?:погода|температура|прогноз).*$/i, '')
+  const original = String(text || '');
+  if (/семипалатинск|семей/i.test(original)) return 'Семей, Казахстан';
+  let place = original
+    .replace(/^(?:а\s+)?(?:скажи[, ]*)?/i, '')
+    .replace(/(?:какая|какая сейчас|какая будет|что за)?\s*(?:погода|температура|прогноз).*$/i, '')
+    .replace(/\bгород\s+/i, '')
+    .replace(/\bказахстан\b/i, '')
     .replace(/(?:сегодня|сейчас|завтра|на улице|пожалуйста)/gi, '')
     .replace(/[?!.]/g, ' ')
     .trim();
-  if (/семипалатинск/i.test(place)) return 'Семей, Казахстан';
-  if (/\\bсемей\\b/i.test(place)) return 'Семей, Казахстан';
   return place || 'Семей, Казахстан';
 }
 
