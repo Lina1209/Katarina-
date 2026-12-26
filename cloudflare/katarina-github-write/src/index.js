@@ -1,0 +1,63 @@
+const GH="https://api.github.com", MAX_FILES=5, MAX_FILE=45*1024, MAX_BODY=300*1024;
+let jwks=null, jwksAt=0;
+const enc=s=>new TextEncoder().encode(s);
+function b64bytes(s){s=s.replace(/-/g,"+").replace(/_/g,"/");s+="=".repeat((4-s.length%4)%4);return Uint8Array.from(atob(s),c=>c.charCodeAt(0));}
+function part(s){return JSON.parse(new TextDecoder().decode(b64bytes(s)));}
+function b64url(bytes){let b="";for(const x of new Uint8Array(bytes))b+=String.fromCharCode(x);return btoa(b).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");}
+function pemBytes(p){return Uint8Array.from(atob(p.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"")),c=>c.charCodeAt(0)).buffer;}
+function reply(data,status,origin){return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","access-control-allow-origin":origin,"access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"content-type, cf-access-jwt-assertion","vary":"Origin"}});}
+async function ownerAccess(req,e){
+ const t=req.headers.get("cf-access-jwt-assertion");if(!t||!e.ACCESS_TEAM_DOMAIN||!e.ACCESS_AUD||!e.OWNER_EMAIL)throw Error("Cloudflare Access is not configured.");
+ const p=t.split(".");if(p.length!==3)throw Error("Invalid Access token.");const h=part(p[0]),v=part(p[1]),now=Math.floor(Date.now()/1000),iss="https://"+e.ACCESS_TEAM_DOMAIN+".cloudflareaccess.com";
+ if(v.iss!==iss||!Array.isArray(v.aud)||!v.aud.includes(e.ACCESS_AUD)||typeof v.exp!=="number"||v.exp<now||(v.nbf&&v.nbf>now+30)||String(v.email||"").toLowerCase()!==e.OWNER_EMAIL.toLowerCase())throw Error("Access identity is not authorized.");
+ if(!jwks||Date.now()-jwksAt>300000){const r=await fetch("https://"+e.ACCESS_TEAM_DOMAIN+".cloudflareaccess.com/cdn-cgi/access/certs");if(!r.ok)throw Error("Unable to load Access signing keys.");jwks=await r.json();jwksAt=Date.now();}
+ const j=jwks.keys.find(k=>k.kid===h.kid);if(!j)throw Error("Unknown Access signing key.");
+ const k=await crypto.subtle.importKey("jwk",j,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["verify"]);
+ if(!await crypto.subtle.verify("RSASSA-PKCS1-v1_5",k,b64bytes(p[2]),enc(p[0]+"."+p[1])))throw Error("Invalid Access signature.");
+}
+async function appToken(e){
+ if(!e.GITHUB_APP_ID||!e.GITHUB_INSTALLATION_ID||!e.GITHUB_APP_PRIVATE_KEY)throw Error("GitHub App credentials are not configured.");
+ const n=Math.floor(Date.now()/1000),a=b64url(enc(JSON.stringify({alg:"RS256",typ:"JWT"}))),b=b64url(enc(JSON.stringify({iat:n-60,exp:n+540,iss:e.GITHUB_APP_ID}))),u=a+"."+b;
+ const k=await crypto.subtle.importKey("pkcs8",pemBytes(e.GITHUB_APP_PRIVATE_KEY),{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+ const sig=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",k,enc(u)),jwt=u+"."+b64url(sig);
+ const r=await fetch(GH+"/app/installations/"+encodeURIComponent(e.GITHUB_INSTALLATION_ID)+"/access_tokens",{method:"POST",headers:{authorization:"Bearer "+jwt,accept:"application/vnd.github+json","x-github-api-version":"2022-11-28"}});
+ const d=await r.json();if(!r.ok||!d.token)throw Error("GitHub App could not issue an installation token.");return d.token;
+}
+async function api(t,path,options={}){
+ const r=await fetch(GH+path,{...options,headers:{authorization:"Bearer "+t,accept:"application/vnd.github+json","content-type":"application/json","x-github-api-version":"2022-11-28",...(options.headers||{})}});
+ const d=r.status===204?null:await r.json().catch(()=>({}));if(!r.ok){const x=Error(d?.message||"GitHub API error "+r.status);x.status=r.status;throw x;}return d;
+}
+const pathUrl=p=>p.split("/").map(encodeURIComponent).join("/");
+function validPath(p){if(typeof p!=="string"||!p||p.length>240||p.startsWith("/")||p.includes("\\")||p.split("/").some(x=>!x||x==="."||x==="..")||/(^|\/)(\.env|secrets?)(\/|$)/i.test(p)||/(^|\/)(id_rsa|.*\.pem|.*\.key)$/i.test(p)||p.startsWith(".github/workflows/")||p===".gitmodules")throw Error("File path is not allowed.");}
+async function write(req,e,origin){
+ await ownerAccess(req,e);
+ const raw=await req.text();if(enc(raw).byteLength>MAX_BODY)return reply({error:"Request too large."},413,origin);
+ let b;try{b=JSON.parse(raw);}catch{return reply({error:"Invalid JSON."},400,origin);}
+ const allow=(e.ALLOWED_REPOSITORIES||"").split(",").map(x=>x.trim()).filter(Boolean),repo=b.repository;
+ if(typeof repo!=="string"||!allow.includes(repo))return reply({error:"Repository is not allowlisted."},403,origin);
+ const [owner,name]=repo.split("/"),base=b.baseBranch,branch=b.branch;
+ if(!owner||!name||typeof base!=="string"||!base||base.length>120||typeof branch!=="string"||!/^katarina\/[a-z0-9._/-]{1,100}$/i.test(branch)||branch.split("/").some(x=>!x||x==="."||x===".."))return reply({error:"Invalid repository or branch."},400,origin);
+ if(!Array.isArray(b.files)||b.files.length<1||b.files.length>MAX_FILES)return reply({error:"Select 1–5 files."},400,origin);
+ const seen=new Set();for(const f of b.files){validPath(f.path);if(seen.has(f.path))return reply({error:"Duplicate file path."},400,origin);seen.add(f.path);if(f.approved!==true||typeof f.expectedSha!=="string"||!/^[0-9a-f]{40}$/i.test(f.expectedSha)||typeof f.content!=="string")return reply({error:"Every file needs explicit approval, expected SHA and UTF-8 text."},400,origin);if(enc(f.content).byteLength>MAX_FILE)return reply({error:"File exceeds 45 KB."},413,origin);}
+ if(typeof b.message!=="string"||!b.message.trim()||b.message.length>180||typeof b.baseSha!=="string"||!/^[0-9a-f]{40}$/i.test(b.baseSha))return reply({error:"Commit message and exact base SHA are required."},400,origin);
+ const token=await appToken(e),ref=await api(token,"/repos/"+owner+"/"+name+"/git/ref/heads/"+pathUrl(base));
+ if(ref.object?.sha!==b.baseSha)return reply({error:"Base branch changed; reload and re-approve the patch.",code:"STALE_BASE"},409,origin);
+ const baseCommit=await api(token,"/repos/"+owner+"/"+name+"/git/commits/"+b.baseSha),treeItems=[];
+ for(const f of b.files){
+  const current=await api(token,"/repos/"+owner+"/"+name+"/contents/"+pathUrl(f.path)+"?ref="+encodeURIComponent(base));
+  if(current.sha!==f.expectedSha)return reply({error:"File changed since approval: "+f.path,code:"STALE_FILE"},409,origin);
+  const blob=await api(token,"/repos/"+owner+"/"+name+"/git/blobs",{method:"POST",body:JSON.stringify({content:f.content,encoding:"utf-8"})});
+  treeItems.push({path:f.path,mode:"100644",type:"blob",sha:blob.sha});
+ }
+ const tree=await api(token,"/repos/"+owner+"/"+name+"/git/trees",{method:"POST",body:JSON.stringify({base_tree:baseCommit.tree.sha,tree:treeItems})});
+ const commit=await api(token,"/repos/"+owner+"/"+name+"/git/commits",{method:"POST",body:JSON.stringify({message:b.message,tree:tree.sha,parents:[b.baseSha]})});
+ await api(token,"/repos/"+owner+"/"+name+"/git/refs",{method:"POST",body:JSON.stringify({ref:"refs/heads/"+branch,sha:commit.sha})});
+ return reply({success:true,repository:repo,branch,baseBranch:base,baseSha:b.baseSha,commitSha:commit.sha,files:b.files.map(f=>f.path),branchUrl:"https://github.com/"+repo+"/tree/"+branch,note:"Committed only to the new branch. No PR opened or merged."},201,origin);
+}
+export default {async fetch(req,env){
+ const origin=req.headers.get("origin")||"",allowed=env.APP_ORIGIN||"";
+ if(!allowed||origin!==allowed)return new Response("Forbidden",{status:403});
+ if(req.method==="OPTIONS")return new Response(null,{status:204,headers:{"access-control-allow-origin":allowed,"access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"content-type, cf-access-jwt-assertion","access-control-max-age":"600","vary":"Origin"}});
+ if(req.method!=="POST"||new URL(req.url).pathname!=="/github/commit")return reply({error:"Not found."},404,origin);
+ try{return await write(req,env,origin);}catch(err){return reply({error:err.message||"Request failed."},err.status===404?404:err.status===409?409:400,origin);}
+}};
