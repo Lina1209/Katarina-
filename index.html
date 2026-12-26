@@ -1011,6 +1011,7 @@ startIdleLife();
 
 // Восстанавливаем беседу только если пользователь сам включил локальную память.
 const hasRestoredConversation = restoreLocalConversation();
+renderExperience();
 if (!hasRestoredConversation) {
   setTimeout(() => {
     const hello = "Привет! Я Катарина. Рада нашей встрече! Можешь поговорить со мной.";
