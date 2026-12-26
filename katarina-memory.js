@@ -2,6 +2,11 @@
   "use strict";
 
   const STORAGE_KEY = "katarina-memory-connection-v1";
+  const DEFAULT_CONFIG = {
+    apiUrl: "https://pwa-studio-creative-ai.onrender.com",
+    supabaseUrl: "https://kpfhliahuhdwskldilrl.supabase.co",
+    publishableKey: "sb_publishable_611RALkofnTDICDLtDAjrA_zH9BVxrK"
+  };
   const $ = (id) => document.getElementById(id);
   const status = $("memoryStatus");
   if (!status) return;
@@ -73,7 +78,7 @@
       say("Не удалось подключить Supabase Auth. Проверь адрес и публичный ключ.");
       return;
     }
-    say("Настройки сохранены на этом устройстве. Теперь можно запросить ссылку входа.");
+    say("Подключение сохранено на этом устройстве. Теперь можно запросить ссылку входа.");
     refreshSession();
   }
 
@@ -239,7 +244,7 @@
   $("memoryConsent").addEventListener("change", (event) => changeConsent(event.target.checked));
   $("memoryAddNote").addEventListener("click", addNote);
 
-  config = readConfig();
+  config = { ...DEFAULT_CONFIG, ...readConfig() };
   $("memoryApiUrl").value = config.apiUrl || "";
   $("memorySupabaseUrl").value = config.supabaseUrl || "";
   $("memoryPublishableKey").value = config.publishableKey || "";
