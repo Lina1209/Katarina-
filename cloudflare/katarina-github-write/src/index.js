@@ -129,7 +129,8 @@ export default {async fetch(req,env){
  if(req.method!=="POST")return reply({error:"Not found."},404,origin);
  const route=new URL(req.url).pathname;
  try{
-  if(route==="/github/branches")return await readBranches(req,env,origin);\n  if(route==="/github/tree")return await readTree(req,env,origin);
+  if(route==="/github/branches")return await readBranches(req,env,origin);
+  if(route==="/github/tree")return await readTree(req,env,origin);
   if(route==="/github/file")return await readFile(req,env,origin);
   if(route==="/github/commit")return await write(req,env,origin);
   return reply({error:"Not found."},404,origin);
