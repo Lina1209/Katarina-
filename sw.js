@@ -1,17 +1,16 @@
-const CACHE = 'katarina-v9';
+const CACHE = 'katarina-v10';
 const base = self.registration.scope;
+const CORE_ASSETS = [
+  base,
+  new URL('index.html', base).href,
+  new URL('manifest.json', base).href,
+  new URL('katarina-memory.js?v=2', base).href
+];
 
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE)
-      .then(cache => cache.addAll([
-        base,
-        new URL('index.html', base).href,
-        new URL('manifest.json', base).href,
-        new URL('katarina-memory.js?v=2', base).href,
-        new URL('katarina-avatar.mp4', base).href,
-        new URL('katarina-avatar.jpg', base).href
-      ]))
+      .then(cache => cache.addAll(CORE_ASSETS))
       .then(() => self.skipWaiting())
   );
 });
@@ -19,22 +18,40 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key))))
+      .then(keys => Promise.all(keys.filter(key => key.startsWith('katarina-') && key !== CACHE).map(key => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET' || !event.request.url.startsWith(base)) return;
+  const request = event.request;
+  if (request.method !== 'GET' || !request.url.startsWith(base)) return;
+
+  // Для HTML всегда сначала проверяем опубликованную версию, чтобы не держать старый чат.
+  if (request.mode === 'navigate' || new URL(request.url).pathname.endsWith('/index.html')) {
+    event.respondWith(
+      fetch(request, { cache: 'no-store' })
+        .then(response => {
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE).then(cache => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request).then(cached => cached || caches.match(new URL('index.html', base).href)))
+    );
+    return;
+  }
+
   event.respondWith(
-    fetch(event.request)
+    fetch(request)
       .then(response => {
         if (response && response.ok) {
           const copy = response.clone();
-          caches.open(CACHE).then(cache => cache.put(event.request, copy));
+          caches.open(CACHE).then(cache => cache.put(request, copy));
         }
         return response;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(request))
   );
 });
