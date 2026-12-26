@@ -1,4 +1,4 @@
-const CACHE = 'katarina-v7';
+const CACHE = 'katarina-v8';
 const base = self.registration.scope;
 
 self.addEventListener('install', event => {
