@@ -256,6 +256,11 @@
         <button id="memorySendLink" type="button">Прислать ссылку входа</button>
         <button id="memorySignOut" type="button" hidden>Выйти</button>
       </div>
+      <label style="display:flex;gap:8px;align-items:flex-start;color:#b6a995;font-size:13px;margin:10px 0">
+        <input id="cloudAiEnabled" type="checkbox" style="width:auto;flex:none;margin-top:3px">
+        Использовать облачный ИИ для ответов Катарины (только после входа)
+      </label>
+      <div id="cloudAiStatus" class="memory-muted" role="status" aria-live="polite">Выключено. Бесплатный локальный режим работает как прежде. При включении текст диалога отправляется на сервер AI-провайдера; возможны расходы.</div>
       <details class="memory-settings">
         <summary>Технические настройки подключения</summary>
         <div class="memory-grid">
@@ -374,7 +379,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="./katarina-memory.js?v=3" defer></script>
+<script src="./katarina-memory.js?v=4" defer></script>
 <script>
 const avatar = document.getElementById('avatar');
 const avatarVideo = document.getElementById('avatarVideo');
@@ -656,6 +661,20 @@ const loadLocalModelButton = document.getElementById('loadLocalModel');
 const checkLocalModelButton = document.getElementById('checkLocalModel');
 const stopLocalModelButton = document.getElementById('stopLocalModel');
 const useLocalModelToggle = document.getElementById('useLocalModel');
+const cloudAiToggle = document.getElementById('cloudAiEnabled');
+const cloudAiStatus = document.getElementById('cloudAiStatus');
+cloudAiToggle.addEventListener('change', () => {
+  if (!cloudAiToggle.checked) {
+    cloudAiStatus.textContent = 'Облачный ИИ выключен. Используется бесплатный локальный режим.';
+    return;
+  }
+  if (!window.KATARINA_AUTH?.isSignedIn?.()) {
+    cloudAiToggle.checked = false;
+    cloudAiStatus.textContent = 'Для облачного ИИ сначала войди по email. Без входа продолжает работать бесплатный гостевой режим.';
+    return;
+  }
+  cloudAiStatus.textContent = 'Облачный ИИ включён. Текст новых сообщений и недавний текстовый контекст отправляются на сервер; вложения автоматически не отправляются. Возможны расходы провайдера.';
+});
 
 async function checkLocalModelSupport() {
   if (!navigator.gpu) {
@@ -1713,6 +1732,21 @@ async function handleSend(text) {
       catch (error) { console.warn('Katarina currency lookup failed:', error); reply = 'Не получилось получить свежий курс валют. Попробуй повторить запрос позже.'; }
     } else if (isCalculationQuestion(text)) {
       reply = calculateExpression(text);
+    } else if (cloudAiToggle.checked) {
+      if (!window.KATARINA_AUTH?.isSignedIn?.()) {
+        throw new Error('Для облачного ИИ войди по email в разделе «Личная память».');
+      }
+      sendBtn.textContent = 'Обращаюсь к облачному ИИ…';
+      const history = conversationMemory.slice(-21, -1).map(item => ({
+        role: item.role === 'assistant' ? 'assistant' : 'user',
+        content: String(item.content || '').slice(0, 12000)
+      }));
+      const result = await window.KATARINA_AUTH.chat(text, history);
+      if (!result || typeof result.reply !== 'string' || !result.reply.trim()) {
+        throw new Error('Сервер не вернул текст ответа.');
+      }
+      reply = result.reply.trim();
+      cloudAiStatus.textContent = 'Ответ получен от облачного ИИ (' + (result.provider || 'провайдер') + ').';
     } else {
       try { reply = await callLLM(text); }
       catch (error) { console.warn('Katarina local reply fallback:', error); reply = freeLocalReply(text); }
