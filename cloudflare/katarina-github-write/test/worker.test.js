@@ -92,3 +92,14 @@ test("project writes fail closed when the Access assertion is malformed", async 
   const data = await response.json();
   assert.match(data.error, /Invalid Access token/);
 });
+
+test("does not expose delete, merge, or deployment mutation routes", async () => {
+  for (const route of ["/github/delete", "/github/merge", "/github/deploy", "/github/publish"]) {
+    const response = await worker.fetch(new Request("https://worker.example" + route, {
+      method: "POST",
+      headers: { origin: env.APP_ORIGIN, "content-type": "application/json" },
+      body: JSON.stringify({ repository: "Lina1209/Katarina-" })
+    }), env);
+    assert.equal(response.status, 404, route + " must remain unavailable");
+  }
+});
