@@ -24,8 +24,7 @@ This is a feature-branch implementation record. It does not claim that Cloudflar
 ## Required release steps
 
 1. Wait for the latest Worker CI run to finish successfully.
-2. Review and apply PWA Studio migration 0049 in the intended Supabase project.
-3. Deploy the Worker feature-branch code to the existing Cloudflare Worker and test owner Access from the Pages origin.
-4. Test history consent, save, restore and account isolation on two devices.
-5. Test all avatar outfit choices on Android Chrome and desktop.
-6. Only after explicit owner approval, open a PR or publish the Pages build. Main branches remain unchanged.
+2. Deploy the Worker feature-branch code to the existing Cloudflare Worker and test owner Access from the Pages origin.
+3. Test history consent, save, restore and account isolation on two devices.
+4. Test all avatar outfit choices on Android Chrome and desktop.
+5. Only after explicit owner approval, open a PR or publish the Pages build. Main branches remain unchanged.
