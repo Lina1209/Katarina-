@@ -1661,6 +1661,7 @@ async function handleSend(text) {
   sendBtn.textContent = 'Отвечаю…';
   const originalText=text;
   let attached=[];
+  try {
   if(pendingAttachments.length){sendBtn.textContent='Читаю вложения…';attached=await prepareAttachments();clearAttachments();}
   addMessage(originalText || 'Посмотри, пожалуйста, прикреплённые материалы.', 'user');
   if(attached.length){const note=attached.map(item=>'📎 '+item.name+'\n'+item.text.slice(0,700)).join('\n\n');addMessage(note,'user');}
@@ -1672,7 +1673,6 @@ async function handleSend(text) {
   else if (userEmotion === 'curious') gesture('tilt');
   else if (userEmotion === 'sad') gesture('nod');
 
-  try {
     let reply;
     if(attached.length){
       if (localModelEngine && useLocalModelToggle.checked) {
@@ -1724,6 +1724,10 @@ async function handleSend(text) {
     const emotion = emotionForText(reply);
     setEmotion('emotion-' + emotion);
     speak(reply, emotion);
+  } catch (error) {
+    console.error('Katarina message handling failed:', error);
+    addMessage('Не удалось завершить запрос: ' + (error?.message || 'неизвестная ошибка') + '. Попробуй ещё раз. Если был прикреплён файл, проверь, что он доступен и не повреждён.', 'katarina');
+    statusEl.textContent = 'Не удалось обработать запрос';
   } finally {
     isSending = false;
     sendBtn.disabled = false;
