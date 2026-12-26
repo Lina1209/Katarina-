@@ -4,13 +4,14 @@
 <meta charset="UTF-8">
 <title>Катарина — ИИ-агент Мастерской</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0c0a">
+<link rel="manifest" href="manifest.json">
 <style>
   :root {
     --bg: #0e0c0a;
     --panel: #1a1612;
     --gold: #c4a574;
     --cream: #efe6d6;
-    --accent: #8a5a32;
   }
   * { box-sizing: border-box; }
   body {
@@ -23,38 +24,35 @@
     overflow: hidden;
   }
   .avatar-col {
-    flex: 0 0 380px;
+    flex: 0 0 400px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     background: radial-gradient(circle at center, #2a221c 0%, #0e0c0a 70%);
-    position: relative;
   }
   .avatar-wrap {
-    width: 320px;
-    height: 320px;
+    width: 340px;
+    height: 340px;
     border-radius: 50%;
     overflow: hidden;
     border: 3px solid var(--gold);
-    box-shadow: 0 0 40px rgba(196,165,116,0.35);
+    box-shadow: 0 0 50px rgba(196,165,116,0.4);
     position: relative;
     animation: float 6s ease-in-out infinite;
   }
-  .avatar-wrap img {
+  .avatar-wrap video, .avatar-wrap img {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform 0.4s ease;
   }
-  .avatar-wrap.speaking img {
-    animation: speak 0.35s ease-in-out infinite alternate;
-  }
+  .avatar-wrap.speaking { animation: speakPulse 0.4s ease-in-out infinite alternate; }
+  .avatar-wrap.happy { filter: brightness(1.08) saturate(1.1); }
+  .avatar-wrap.thinking { filter: hue-rotate(10deg); }
   .status {
-    margin-top: 18px;
+    margin-top: 16px;
     font-size: 14px;
     color: var(--gold);
-    letter-spacing: 0.5px;
   }
   .chat-col {
     flex: 1;
@@ -75,13 +73,8 @@
     padding: 12px 16px;
     border-radius: 18px;
     line-height: 1.45;
-    font-size: 15px;
   }
-  .msg.user {
-    align-self: flex-end;
-    background: #2c241c;
-    color: var(--cream);
-  }
+  .msg.user { align-self: flex-end; background: #2c241c; }
   .msg.katarina {
     align-self: flex-start;
     background: linear-gradient(135deg, #3a2e24, #2a221c);
@@ -107,19 +100,18 @@
     background: var(--gold);
     color: #1a1612;
     border: none;
-    padding: 0 22px;
+    padding: 0 20px;
     border-radius: 12px;
     font-weight: 600;
     cursor: pointer;
   }
-  button:hover { filter: brightness(1.08); }
   @keyframes float {
     0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-8px); }
+    50% { transform: translateY(-10px); }
   }
-  @keyframes speak {
+  @keyframes speakPulse {
     from { transform: scale(1); }
-    to { transform: scale(1.015) translateY(-1px); }
+    to { transform: scale(1.02); }
   }
 </style>
 </head>
@@ -127,8 +119,11 @@
 
 <div class="avatar-col">
   <div class="avatar-wrap" id="avatar">
-    <!-- Замени src на свой файл или URL -->
-    <img id="avatarImg" src="katarina-avatar.jpg" alt="Катарина">
+    <!-- Видеооверлей: положи katarina-avatar.mp4 в корень репозитория -->
+    <video id="avatarVideo" autoplay loop muted playsinline>
+      <source src="katarina-avatar.mp4" type="video/mp4">
+      <img src="katarina-avatar.jpg" alt="Катарина">
+    </video>
   </div>
   <div class="status" id="status">Слушаю…</div>
 </div>
@@ -142,9 +137,6 @@
 </div>
 
 <script>
-// === АВАТАР КАТАРИНЫ — ИИ-АГЕНТ ДЛЯ ЧАТ-БОТА ===
-// Легко переносится в любой проект (vanilla JS / React / Vue)
-
 const avatar = document.getElementById('avatar');
 const statusEl = document.getElementById('status');
 const messagesEl = document.getElementById('messages');
@@ -154,13 +146,26 @@ const sendBtn = document.getElementById('send');
 let conversationMemory = [];
 let isSpeaking = false;
 
+// === Настройки LLM (замени на свой ключ / endpoint) ===
+const LLM_CONFIG = {
+  // Пример для OpenAI-compatible (OpenAI, Groq, локальный Ollama, LM Studio и т.д.)
+  endpoint: "https://api.openai.com/v1/chat/completions", // или http://localhost:11434/v1/chat/completions
+  apiKey: "", // вставь свой ключ сюда (или оставь пустым — будет fallback)
+  model: "gpt-4o-mini" // или "llama3", "mistral" и т.д.
+};
+
 function addMessage(text, who) {
   const div = document.createElement('div');
   div.className = `msg ${who}`;
   div.textContent = text;
   messagesEl.appendChild(div);
   messagesEl.scrollTop = messagesEl.scrollHeight;
-  conversationMemory.push({ role: who, text });
+  conversationMemory.push({ role: who === 'user' ? 'user' : 'assistant', content: text });
+}
+
+function setEmotion(emotion) {
+  avatar.className = 'avatar-wrap';
+  if (emotion) avatar.classList.add(emotion);
 }
 
 function speak(text) {
@@ -172,68 +177,84 @@ function speak(text) {
   utter.pitch = 1.05;
   utter.onstart = () => {
     isSpeaking = true;
-    avatar.classList.add('speaking');
+    setEmotion('speaking happy');
     statusEl.textContent = 'Говорит…';
   };
   utter.onend = () => {
     isSpeaking = false;
-    avatar.classList.remove('speaking');
+    setEmotion('');
     statusEl.textContent = 'Слушаю…';
   };
   speechSynthesis.speak(utter);
 }
 
-// Простая развивающаяся логика ответов (можно заменить на запрос к LLM)
-function generateResponse(userText) {
-  const lower = userText.toLowerCase();
-  const memoryHint = conversationMemory.length > 2 
-    ? " Я помню наш разговор." 
-    : "";
+async function callLLM(userText) {
+  if (!LLM_CONFIG.apiKey && !LLM_CONFIG.endpoint.includes('localhost')) {
+    return fallbackResponse(userText);
+  }
 
-  if (lower.includes('привет') || lower.includes('здравствуй')) 
-    return "Привет! Я Катарина из Мастерской. Рада тебя видеть. Чем займёмся сегодня — рисуем, мечтаем или просто поболтаем?" + memoryHint;
-  if (lower.includes('рисуй') || lower.includes('нарисуй') || lower.includes('арт'))
-    return "С удовольствием! Опиши, что хочешь увидеть — и я подскажу, как это воплотить, или просто вдохновлю тебя." + memoryHint;
-  if (lower.includes('кто ты') || lower.includes('что ты'))
-    return "Я Катарина — твой творческий ИИ-агент. Я учусь у наших разговоров, становлюсь внимательнее и помогаю воплощать идеи в жизнь." + memoryHint;
-  if (lower.includes('спасибо'))
-    return "Всегда пожалуйста. Мне нравится быть рядом, когда ты творишь.";
-
-  // Эволюционирующий ответ по умолчанию
-  const replies = [
-    "Интересно… Расскажи подробнее, я слушаю.",
-    "Я запомнила. Хочешь, развинем эту мысль вместе?",
-    "Звучит красиво. Давай подумаем, как это можно нарисовать или описать.",
-    "Я здесь. Продолжай — мне важно понимать тебя лучше с каждым сообщением."
+  const messages = [
+    { role: "system", content: "Ты Катарина — тёплый, творческий ИИ-агент из Мастерской Катарины. Отвечай по-русски, дружелюбно, с лёгкой художественной душой. Будь короткой и живой." },
+    ...conversationMemory.slice(-10),
+    { role: "user", content: userText }
   ];
-  return replies[Math.floor(Math.random() * replies.length)] + memoryHint;
+
+  try {
+    statusEl.textContent = 'Думаю…';
+    setEmotion('thinking');
+    const res = await fetch(LLM_CONFIG.endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': LLM_CONFIG.apiKey ? `Bearer ${LLM_CONFIG.apiKey}` : ''
+      },
+      body: JSON.stringify({
+        model: LLM_CONFIG.model,
+        messages,
+        temperature: 0.8,
+        max_tokens: 300
+      })
+    });
+    const data = await res.json();
+    return data.choices?.[0]?.message?.content || fallbackResponse(userText);
+  } catch (e) {
+    console.warn(e);
+    return fallbackResponse(userText);
+  }
 }
 
-function handleSend() {
+function fallbackResponse(userText) {
+  const lower = userText.toLowerCase();
+  if (lower.includes('привет')) return "Привет! Я Катарина. Рада тебя видеть. Чем займёмся?";
+  if (lower.includes('рисуй') || lower.includes('арт')) return "Опиши, что хочешь увидеть — и я помогу это воплотить.";
+  return "Интересно… Расскажи подробнее. Я здесь и слушаю.";
+}
+
+async function handleSend() {
   const text = input.value.trim();
   if (!text || isSpeaking) return;
   addMessage(text, 'user');
   input.value = '';
-  statusEl.textContent = 'Думаю…';
 
-  setTimeout(() => {
-    const reply = generateResponse(text);
-    addMessage(reply, 'katarina');
-    speak(reply);
-  }, 600);
+  const reply = await callLLM(text);
+  addMessage(reply, 'katarina');
+  speak(reply);
 }
 
 sendBtn.addEventListener('click', handleSend);
-input.addEventListener('keydown', e => {
-  if (e.key === 'Enter') handleSend();
-});
+input.addEventListener('keydown', e => { if (e.key === 'Enter') handleSend(); });
 
 // Приветствие
 setTimeout(() => {
-  const hello = "Привет! Я Катарина. Готова творить и общаться. Напиши мне что-нибудь.";
+  const hello = "Привет! Я Катарина. Теперь с живым видео и настоящим интеллектом. Напиши мне.";
   addMessage(hello, 'katarina');
   speak(hello);
-}, 800);
+}, 600);
+
+// PWA
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 </script>
 </body>
 </html>
