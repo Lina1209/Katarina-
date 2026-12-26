@@ -16,6 +16,9 @@
   let session = null;
   let bundle = null;
   let busy = false;
+  let historyEnabled = false;
+  let activeConversationId = null;
+  let historyEpoch = 0;
 
   function say(message) {
     status.textContent = message;
@@ -53,11 +56,19 @@
     });
     supabase.auth.onAuthStateChange((_event, nextSession) => {
       session = nextSession;
+      historyEpoch += 1;
+      activeConversationId = null;
+      historyEnabled = false;
       renderAuth();
-      if (session) loadBundle();
-      else {
+      if (session) {
+        loadBundle();
+        loadHistorySettings();
+      } else {
         bundle = null;
         renderNotes();
+        renderHistory([]);
+        $("historySyncConsent").checked = false;
+        $("historySyncStatus").textContent = "Войди в аккаунт, чтобы включить синхронизацию.";
       }
     });
     return true;
@@ -90,8 +101,13 @@
       return;
     }
     session = data.session;
+    historyEpoch += 1;
+    activeConversationId = null;
     renderAuth();
-    if (session) await loadBundle();
+    if (session) {
+      await loadBundle();
+      await loadHistorySettings();
+    }
   }
 
   async function sendLoginLink() {
@@ -168,6 +184,164 @@
     }
   }
 
+  function historyRequestIsCurrent(userId, epoch) {
+    return !!session?.user?.id && session.user.id === userId && historyEpoch === epoch;
+  }
+
+  async function loadHistorySettings() {
+    if (!supabase || !session?.user?.id) return;
+    const userId = session.user.id;
+    const epoch = historyEpoch;
+    $("historySyncArea").hidden = false;
+    $("historySyncConsent").disabled = true;
+    $("historySyncStatus").textContent = "Проверяю настройки синхронизации…";
+    try {
+      const { data, error } = await supabase.from("assistant_conversation_sync_settings")
+        .select("enabled").eq("user_id", userId).eq("assistant_id", "katarina").maybeSingle();
+      if (error) throw error;
+      if (!historyRequestIsCurrent(userId, epoch)) return;
+      historyEnabled = data?.enabled === true;
+      $("historySyncConsent").checked = historyEnabled;
+      $("historySyncConsent").disabled = false;
+      $("historySyncStatus").textContent = historyEnabled
+        ? "Синхронизация включена. Сохраняются только текст диалога и ответ; вложения не копируются."
+        : "Синхронизация выключена. Ничего из диалогов не отправляется в облачную историю.";
+      if (historyEnabled) await loadHistory();
+      else renderHistory([]);
+    } catch (error) {
+      if (!historyRequestIsCurrent(userId, epoch)) return;
+      historyEnabled = false;
+      $("historySyncConsent").checked = false;
+      $("historySyncConsent").disabled = true;
+      $("historySyncStatus").textContent = "Схема синхронизации ещё не включена в Supabase (миграция 0049). Личная память заметок работает отдельно.";
+      renderHistory([]);
+      console.warn("Katarina cloud history is unavailable:", error);
+    }
+  }
+
+  async function changeHistoryConsent(enabled) {
+    if (!session?.user?.id || !supabase) return;
+    const userId = session.user.id;
+    const epoch = historyEpoch;
+    $("historySyncConsent").disabled = true;
+    try {
+      const { error } = await supabase.from("assistant_conversation_sync_settings").upsert({
+        user_id: userId, assistant_id: "katarina", enabled,
+        updated_at: new Date().toISOString()
+      }, { onConflict: "user_id,assistant_id" });
+      if (error) throw error;
+      if (!historyRequestIsCurrent(userId, epoch)) return;
+      historyEnabled = enabled;
+      activeConversationId = null;
+      $("historySyncStatus").textContent = enabled
+        ? "Синхронизация включена. Новые текстовые диалоги будут доступны после входа на другом устройстве."
+        : "Синхронизация выключена. Ранее сохранённая история не удалена.";
+      if (enabled) await loadHistory();
+      else renderHistory([]);
+    } catch (error) {
+      if (historyRequestIsCurrent(userId, epoch)) {
+        $("historySyncConsent").checked = !enabled;
+        $("historySyncStatus").textContent = "Не удалось изменить согласие: " + error.message;
+      }
+    } finally {
+      if (historyRequestIsCurrent(userId, epoch)) $("historySyncConsent").disabled = false;
+    }
+  }
+
+  function renderHistory(rows) {
+    const list = $("historyConversationList");
+    if (!list) return;
+    list.replaceChildren();
+    for (const conversation of rows || []) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = conversation.title || "Новый диалог";
+      button.style.cssText = "text-align:left;white-space:normal";
+      button.addEventListener("click", () => openHistoryConversation(conversation.id));
+      list.append(button);
+    }
+    if (!(rows || []).length) {
+      const empty = document.createElement("div");
+      empty.className = "memory-muted";
+      empty.textContent = historyEnabled ? "Сохранённых диалогов пока нет." : "История пока не синхронизируется.";
+      list.append(empty);
+    }
+  }
+
+  async function loadHistory() {
+    if (!historyEnabled || !supabase || !session?.user?.id) return;
+    const userId = session.user.id;
+    const epoch = historyEpoch;
+    const { data, error } = await supabase.from("assistant_conversations")
+      .select("id,title,updated_at").eq("user_id", userId).eq("assistant_id", "katarina")
+      .order("updated_at", { ascending: false }).limit(30);
+    if (error) throw error;
+    if (!historyRequestIsCurrent(userId, epoch)) return;
+    renderHistory(data || []);
+  }
+
+  async function openHistoryConversation(conversationId) {
+    if (!historyEnabled || !session?.user?.id || !supabase) return;
+    const userId = session.user.id;
+    const epoch = historyEpoch;
+    try {
+      const { data: conversation, error: conversationError } = await supabase.from("assistant_conversations")
+        .select("id,title").eq("id", conversationId).eq("user_id", userId)
+        .eq("assistant_id", "katarina").maybeSingle();
+      if (conversationError) throw conversationError;
+      if (!conversation || !historyRequestIsCurrent(userId, epoch)) return;
+      const { data, error } = await supabase.from("assistant_messages")
+        .select("id,role,content,created_at").eq("conversation_id", conversationId)
+        .eq("user_id", userId).order("created_at", { ascending: true }).limit(100);
+      if (error) throw error;
+      if (!historyRequestIsCurrent(userId, epoch)) return;
+      activeConversationId = conversationId;
+      window.dispatchEvent(new CustomEvent("katarina:history-loaded", {
+        detail: { title: conversation.title, messages: data || [] }
+      }));
+      $("historySyncStatus").textContent = "Открыт сохранённый диалог: " + (conversation.title || "Новый диалог");
+    } catch (error) {
+      if (historyRequestIsCurrent(userId, epoch)) $("historySyncStatus").textContent = "Не удалось открыть диалог: " + error.message;
+    }
+  }
+
+  function startNewHistoryConversation() {
+    activeConversationId = null;
+    window.dispatchEvent(new CustomEvent("katarina:history-loaded", {
+      detail: { title: "Новый диалог", messages: [] }
+    }));
+    $("historySyncStatus").textContent = "Начат новый диалог. Он сохранится после первого ответа, если синхронизация включена.";
+  }
+
+  async function saveTurn(userText, assistantText) {
+    if (!historyEnabled || !supabase || !session?.user?.id) return;
+    const userId = session.user.id;
+    const epoch = historyEpoch;
+    try {
+      if (!activeConversationId) {
+        const title = String(userText || "Диалог с вложением").trim().slice(0, 72) || "Новый диалог";
+        const { data, error } = await supabase.from("assistant_conversations")
+          .insert({ user_id: userId, assistant_id: "katarina", title })
+          .select("id").single();
+        if (error) throw error;
+        if (!historyRequestIsCurrent(userId, epoch)) return;
+        activeConversationId = data.id;
+      }
+      const userContent = String(userText || "Пользователь приложил файл; содержимое файла не синхронизируется.").slice(0, 12000);
+      const assistantContent = String(assistantText || "Ответ не сохранён.").slice(0, 12000);
+      const { error } = await supabase.from("assistant_messages").insert([
+        { conversation_id: activeConversationId, user_id: userId, role: "user", content: userContent },
+        { conversation_id: activeConversationId, user_id: userId, role: "assistant", content: assistantContent }
+      ]);
+      if (error) throw error;
+      if (!historyRequestIsCurrent(userId, epoch)) return;
+      await loadHistory();
+      $("historySyncStatus").textContent = "Диалог синхронизирован. Вложения и файлы не сохранялись.";
+    } catch (error) {
+      if (historyRequestIsCurrent(userId, epoch)) $("historySyncStatus").textContent = "Не удалось синхронизировать диалог: " + error.message;
+    }
+  }
+
   async function addNote() {
     const content = $("memoryNote").value.trim();
     if (!content) return say("Сначала напиши заметку.");
@@ -222,6 +396,7 @@
     $("memoryEmail").disabled = !!session;
     $("memoryConsentRow").hidden = !session || !bundle;
     $("memoryNotesArea").hidden = !session || !bundle;
+    $("historySyncArea").hidden = !session;
   }
 
   async function signOut() {
@@ -231,16 +406,24 @@
     else {
       session = null;
       bundle = null;
+      historyEpoch += 1;
+      historyEnabled = false;
+      activeConversationId = null;
       $("memoryConsent").checked = false;
+      $("historySyncConsent").checked = false;
+      $("historySyncStatus").textContent = "Войди в аккаунт, чтобы включить синхронизацию.";
       renderAuth();
       renderNotes();
+      renderHistory([]);
       say("Ты вышла. Память больше не доступна на этом устройстве до следующего входа.");
     }
   }
 
   window.KATARINA_AUTH = {
     isSignedIn: () => !!session?.access_token,
-    isReady: () => !!session?.access_token && bundle?.assistant_id === "katarina",
+    isReady: () => !!session?.access_token && bundle?.assistant_id === "katarina" && bundle?.enabled === true,
+    saveTurn,
+    newConversation: startNewHistoryConversation,
     async chat(message, history = []) {
       if (!this.isReady()) throw new Error("Защищённая память Катарины ещё не подключена на сервере.");
       const response = await fetch(apiBase() + "/api/chat", {
@@ -269,6 +452,8 @@
   $("memorySignOut").addEventListener("click", signOut);
   $("memoryConsent").addEventListener("change", (event) => changeConsent(event.target.checked));
   $("memoryAddNote").addEventListener("click", addNote);
+  $("historySyncConsent").addEventListener("change", (event) => changeHistoryConsent(event.target.checked));
+  $("historyNewConversation").addEventListener("click", startNewHistoryConversation);
 
   config = { ...DEFAULT_CONFIG, ...readConfig() };
   $("memoryApiUrl").value = config.apiUrl || "";
