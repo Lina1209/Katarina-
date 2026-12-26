@@ -268,6 +268,7 @@
       <div class="memory-actions">
         <button id="checkLocalModel" type="button">Проверить устройство</button>
         <button id="loadLocalModel" type="button">Загрузить модель</button>
+        <button id="stopLocalModel" type="button">Остановить и освободить память</button>
       </div>
       <label style="display:flex;gap:8px;align-items:center;color:#b6a995;font-size:13px">
         <input id="useLocalModel" type="checkbox" style="width:auto;flex:none" disabled>
@@ -544,6 +545,7 @@ let localModelModulePromise = null;
 const localModelStatus = document.getElementById('localModelStatus');
 const loadLocalModelButton = document.getElementById('loadLocalModel');
 const checkLocalModelButton = document.getElementById('checkLocalModel');
+const stopLocalModelButton = document.getElementById('stopLocalModel');
 const useLocalModelToggle = document.getElementById('useLocalModel');
 
 async function checkLocalModelSupport() {
@@ -618,6 +620,20 @@ async function getLocalModelReply(userText) {
 
 checkLocalModelButton.addEventListener('click', checkLocalModelSupport);
 loadLocalModelButton.addEventListener('click', loadLocalModel);
+stopLocalModelButton.addEventListener('click', async () => {
+  stopLocalModelButton.disabled = true;
+  useLocalModelToggle.checked = false;
+  try {
+    if (localModelEngine) await localModelEngine.unload();
+    localModelEngine = null;
+    localModelStatus.textContent = 'Модель остановлена, ресурсы графического процессора освобождены. Для нового запуска нажми «Загрузить модель».';
+  } catch (error) {
+    console.warn('Katarina local model unload failed:', error);
+    localModelStatus.textContent = 'Не удалось корректно остановить модель. Закрой или перезагрузи вкладку, чтобы освободить ресурсы.';
+  } finally {
+    stopLocalModelButton.disabled = false;
+  }
+});
 useLocalModelToggle.addEventListener('change', () => {
   localModelStatus.textContent = useLocalModelToggle.checked
     ? 'Локальная модель будет отвечать на новые обычные сообщения.'
