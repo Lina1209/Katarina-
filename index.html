@@ -598,8 +598,8 @@ async function loadLocalModel() {
   }
 }
 
-async function getLocalModelReply(userText) {
-  const recent = conversationMemory.slice(-9, -1).map(item => ({
+async function getLocalModelReply(userText, includeHistory = true) {
+  const recent = (includeHistory ? conversationMemory.slice(-9, -1) : []).map(item => ({
     role: item.role === 'assistant' ? 'assistant' : 'user',
     content: item.content
   }));
@@ -1094,7 +1094,7 @@ async function handleSend(text) {
             '\\n\\nРаботай только с приведённым ниже извлечённым содержимым. Отделяй факты из документа от предположений, указывай имя файла и честно сообщай, если нужной информации нет. Если текст обрезан, предупреди об этом.\\n\\n' + evidence;
           sendBtn.textContent = 'Анализирую документы…';
           try {
-            reply = await getLocalModelReply(attachmentPrompt);
+            reply = await getLocalModelReply(attachmentPrompt, false);
           } catch (error) {
             console.warn('Katarina attachment model analysis failed:', error);
             localModelStatus.textContent = 'Не удалось проанализировать вложение моделью. Использую базовый локальный анализ.';
