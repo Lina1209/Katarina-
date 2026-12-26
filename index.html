@@ -1080,7 +1080,33 @@ async function handleSend(text) {
   try {
     let reply;
     if(attached.length){
-      reply=analyzeAttachmentContents(originalText,attached);
+      if (localModelEngine && useLocalModelToggle.checked) {
+        const readable = attached.filter(file => file.text && !/^(?:Аудиофайл прикреплён|Видеофайл прикреплён|Изображение прикреплено|Файл прикреплён|Не удалось прочитать содержимое)/i.test(file.text));
+        if (readable.length) {
+          const maxChars = 12000;
+          let remaining = maxChars;
+          const evidence = readable.map(file => {
+            const content = String(file.text).slice(0, Math.min(8000, remaining));
+            remaining -= content.length;
+            return 'ФАЙЛ: ' + file.name + '\\n' + content;
+          }).filter(Boolean).join('\\n\\n');
+          const attachmentPrompt = (originalText || 'Проанализируй приложенные материалы и кратко объясни их содержание.') +
+            '\\n\\nРаботай только с приведённым ниже извлечённым содержимым. Отделяй факты из документа от предположений, указывай имя файла и честно сообщай, если нужной информации нет. Если текст обрезан, предупреди об этом.\\n\\n' + evidence;
+          sendBtn.textContent = 'Анализирую документы…';
+          try {
+            reply = await getLocalModelReply(attachmentPrompt);
+          } catch (error) {
+            console.warn('Katarina attachment model analysis failed:', error);
+            localModelStatus.textContent = 'Не удалось проанализировать вложение моделью. Использую базовый локальный анализ.';
+            useLocalModelToggle.checked = false;
+            reply = analyzeAttachmentContents(originalText, attached);
+          }
+        } else {
+          reply = analyzeAttachmentContents(originalText, attached);
+        }
+      } else {
+        reply = analyzeAttachmentContents(originalText, attached);
+      }
     } else if (isWeatherQuestion(text)) {
       try { reply = await getWeatherReply(text); }
       catch (error) { console.warn('Katarina weather lookup failed:', error); reply = 'Я поняла, что ты спрашиваешь о погоде, но сейчас не смогла получить свежий прогноз. Проверь интернет и попробуй ещё раз.'; }
