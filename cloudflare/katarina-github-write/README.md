@@ -20,8 +20,8 @@
 1. Создать GitHub App и установить её только в нужный репозиторий.
 2. Выдать минимальное право **Contents: Read and write**. Не выдавать Administration, Actions или другие ненужные разрешения.
 3. В Cloudflare Worker задать vars: `GITHUB_APP_ID`, `GITHUB_INSTALLATION_ID`, `ALLOWED_REPOSITORIES`, `APP_ORIGIN`, `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `OWNER_EMAIL`.
-4. Сохранить приватный ключ только как Worker secret: `wrangler secret put GITHUB_APP_PRIVATE_KEY`.
-5. Защитить hostname Worker через Cloudflare Access: разрешить только владельца и включить JWT assertion.
+4. Сохранить приватный ключ только как Worker secret: `wrangler secret put GITHUB_APP_PRIVATE_KEY`. Парсер принимает обычный незашифрованный RSA PEM от GitHub (`BEGIN RSA PRIVATE KEY`) и PKCS#8 (`BEGIN PRIVATE KEY`); содержимое ключа не помещать в репозиторий.
+5. Защитить hostname Worker через Cloudflare Access: выбрать All traffic, разрешить только владельца и проверить, что Access передаёт JWT assertion. Политика Cloudflare account сама по себе ограничивает доступ участниками аккаунта; Worker дополнительно сверяет точный OWNER_EMAIL.
 6. Проверить Access и секреты, затем отдельно развернуть Worker.
 
 ## API
