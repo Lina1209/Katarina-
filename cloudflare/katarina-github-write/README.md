@@ -1,51 +1,83 @@
-# Защищённая запись GitHub для Катарины
+# Защищённый GitHub API для Катарины
 
-Отдельный Cloudflare Worker для записи **только в новую ветку**. Публичный JavaScript сайта не получает GitHub-токен.
+Cloudflare Worker выполняет операции GitHub только после проверки Cloudflare Access JWT владельца. GitHub App token остаётся на сервере.
 
-## Защита
+## Безопасность
 
-- Cloudflare Access JWT: проверка RS256 подписи по JWKS, issuer, audience, срока действия и точного email владельца.
-- Проверка точного Origin сайта.
-- Серверный allowlist репозиториев.
-- Имя целевой ветки обязательно начинается с `katarina/`.
-- Для каждого файла обязательны `approved: true`, ожидаемый blob SHA и полный новый UTF-8 текст.
-- Перед записью повторно сверяются SHA базовой ветки и каждого файла.
-- Не более 5 файлов в пакете, до 45 KB каждый.
-- Один commit создаётся от проверенного base commit, затем создаётся новая ветка.
-- Базовая ветка не обновляется; PR не открывается и не сливается.
-- Файлы workflow GitHub Actions и `.gitmodules` запрещены.
+- Проверяется подпись RS256 по Cloudflare Access JWKS, issuer, audience, exp, nbf и точный OWNER_EMAIL.
+- Запросы принимаются только с APP_ORIGIN.
+- Репозитории ограничены ALLOWED_REPOSITORIES.
+- Чтение и запись требуют owner Access JWT.
+- Скрытые служебные каталоги и потенциальные секреты исключены из чтения и записи.
+- Изменения разрешены только в ветках с префиксом `katarina/`.
+- Перед записью сверяются SHA базовой ветки и каждого файла.
+- Запись ограничена 5 файлами до 45 KB; создаётся commit только в новую ветку.
+- PR не открывается, слияние и deployment не выполняются.
 
-## Настройка перед запуском
+## Переменные Worker
 
-1. Создать GitHub App и установить её только в нужный репозиторий.
-2. Выдать минимальное право **Contents: Read and write**. Не выдавать Administration, Actions или другие ненужные разрешения.
-3. В Cloudflare Worker задать vars: `GITHUB_APP_ID`, `GITHUB_INSTALLATION_ID`, `ALLOWED_REPOSITORIES`, `APP_ORIGIN`, `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `OWNER_EMAIL`.
-4. Сохранить приватный ключ только как Worker secret: `wrangler secret put GITHUB_APP_PRIVATE_KEY`. Парсер принимает обычный незашифрованный RSA PEM от GitHub (`BEGIN RSA PRIVATE KEY`) и PKCS#8 (`BEGIN PRIVATE KEY`); содержимое ключа не помещать в репозиторий.
-5. Защитить hostname Worker через Cloudflare Access: выбрать All traffic, разрешить только владельца и проверить, что Access передаёт JWT assertion. Политика Cloudflare account сама по себе ограничивает доступ участниками аккаунта; Worker дополнительно сверяет точный OWNER_EMAIL.
-6. Проверить Access и секреты, затем отдельно развернуть Worker.
+Обычные variables:
+- `APP_ORIGIN=https://lina1209.github.io`
+- `ALLOWED_REPOSITORIES=Lina1209/Katarina-`
+- `ACCESS_TEAM_DOMAIN` — имя команды Cloudflare Access без домена.
+- `ACCESS_AUD` — Audience Tag приложения Access.
+- `OWNER_EMAIL` — точный email владельца.
 
-## API
+Secrets:
+- `GITHUB_APP_ID`
+- `GITHUB_INSTALLATION_ID`
+- `GITHUB_APP_PRIVATE_KEY`
 
-`POST /github/commit`:
+GitHub App достаточно права Contents: Read and write. Не выдавайте Administration, Actions и другие ненужные разрешения.
+
+## API (все запросы POST)
+
+### Получить дерево репозитория
+
+`POST /github/tree`
+
+```json
+{"repository":"Lina1209/Katarina-","ref":"main"}
+```
+
+Возвращает до 5000 безопасных путей, размеры и blob SHA. Секретные и служебные каталоги исключаются. Поле `truncated` сообщает об ограничении GitHub или локальном лимите.
+
+### Прочитать UTF-8 файл
+
+`POST /github/file`
+
+```json
+{"repository":"Lina1209/Katarina-","ref":"main","path":"README.md"}
+```
+
+Максимальный размер одного файла — 200 KB. Бинарные и не-UTF-8 файлы не возвращаются.
+
+### Записать подтверждённые изменения в новую ветку
+
+`POST /github/commit`
 
 ```json
 {
-  "repository": "Lina1209/Katarina-",
-  "baseBranch": "main",
-  "baseSha": "<40-char commit SHA>",
-  "branch": "katarina/review-20261226",
-  "message": "Apply approved Katarina changes",
-  "files": [{
-    "path": "src/example.js",
-    "expectedSha": "<current blob SHA>",
-    "approved": true,
-    "content": "complete UTF-8 file contents"
+  "repository":"Lina1209/Katarina-",
+  "baseBranch":"main",
+  "baseSha":"<40-char commit SHA>",
+  "branch":"katarina/review-20261226",
+  "message":"Apply approved Katarina changes",
+  "files":[{
+    "path":"src/example.js",
+    "expectedSha":"<current blob SHA>",
+    "approved":true,
+    "content":"complete UTF-8 file contents"
   }]
 }
 ```
 
-Первый вариант поддерживает обновление существующих файлов; создание и удаление файлов намеренно не включены. Запрос ограничен 300 KB.
+Только существующие UTF-8 файлы. Требуется отдельное подтверждение каждого файла. Запись в main, merge, PR и deployment не выполняются.
 
-## Статус
+## Проверки
 
-Worker пока не развёрнут: сначала нужно создать GitHub App, Access application и секреты. Не вставляйте PAT или приватный ключ в `index.html`, localStorage или публичный репозиторий.
+Из каталога Worker: `npm test` запускает локальные тесты маршрутизации без доступа к GitHub и без секретов. `npm run check` проверяет синтаксис Worker.
+
+## Развёртывание
+
+Код в feature-ветке не является опубликованной версией. После локальных и интеграционных проверок его можно развернуть отдельным действием. Не вставляйте токены или private key в браузер, localStorage или репозиторий.
