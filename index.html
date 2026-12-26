@@ -170,6 +170,17 @@
     .input-row input { min-width:0; padding:10px; }
     .input-row button { padding:0 10px; }
   }
+  .memory-panel { padding:12px 16px; border-top:1px solid #2a221c; background:#17130f; }
+  .memory-panel summary { cursor:pointer; color:var(--gold); font-weight:600; }
+  .memory-body { display:grid; gap:10px; padding-top:12px; }
+  .memory-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .memory-panel input { min-width:0; width:100%; }
+  .memory-actions { display:flex; flex-wrap:wrap; gap:8px; }
+  .memory-actions button, .memory-body button { min-height:40px; height:auto; padding:9px 12px; }
+  .memory-muted { color:#b6a995; font-size:13px; }
+  .memory-note { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:10px; border:1px solid #3a322c; border-radius:10px; }
+  .memory-note button { flex:none; background:#3a2e24; color:var(--cream); }
+  @media(max-width:720px){.memory-grid{grid-template-columns:1fr}.memory-panel{padding:10px}}
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration:0.01ms !important; animation-iteration-count:1 !important; }
   }
@@ -189,6 +200,32 @@
 
 <div class="chat-col">
   <div class="messages" id="messages"></div>
+  <details class="memory-panel" id="memoryPanel">
+    <summary>Память Катарины · подключить аккаунт</summary>
+    <div class="memory-body">
+      <div class="memory-muted">Память приватная и выключена, пока ты сама не подключишь аккаунт и не дашь согласие. Секретный ключ сервера сюда вводить нельзя.</div>
+      <div class="memory-grid">
+        <input id="memoryApiUrl" type="url" placeholder="Адрес защищённого API">
+        <input id="memorySupabaseUrl" type="url" placeholder="Адрес Supabase проекта">
+        <input id="memoryPublishableKey" type="password" placeholder="Публичный ключ Supabase (anon/publishable)">
+        <input id="memoryEmail" type="email" placeholder="Твой email для входа">
+      </div>
+      <div class="memory-actions">
+        <button id="memorySaveConfig" type="button">Сохранить подключение</button>
+        <button id="memorySendLink" type="button">Прислать ссылку входа</button>
+        <button id="memorySignOut" type="button" hidden>Выйти</button>
+      </div>
+      <div class="memory-muted" id="memoryStatus" role="status" aria-live="polite">Не подключено.</div>
+      <label id="memoryConsentRow" hidden><input id="memoryConsent" type="checkbox" style="width:auto;flex:none"> Разрешаю Катарине сохранять выбранные мной заметки о проектах.</label>
+      <div id="memoryNotesArea" hidden>
+        <div class="memory-grid">
+          <input id="memoryNote" type="text" placeholder="Заметка, которую Катарина сможет помнить">
+          <button id="memoryAddNote" type="button">Сохранить заметку</button>
+        </div>
+        <div id="memoryNotes"></div>
+      </div>
+    </div>
+  </details>
   <div class="input-row">
     <input id="input" placeholder="Напиши или скажи Катарине…" autocomplete="off">
     <button id="mic" title="Голосовой ввод">🎤</button>
