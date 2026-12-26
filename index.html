@@ -240,6 +240,13 @@
         </div>
         <div id="memoryNotes"></div>
       </div>
+      <div id="historySyncArea" hidden style="margin-top:14px;border-top:1px solid #3a322c;padding-top:12px">
+        <strong style="color:var(--gold)">История диалогов между устройствами</strong>
+        <label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input id="historySyncConsent" type="checkbox" style="width:auto;flex:none;margin-top:3px"> Разрешаю синхронизировать текст моих диалогов и ответов Катарины между устройствами. Вложения и файлы не копируются.</label>
+        <div id="historySyncStatus" class="memory-muted" role="status" aria-live="polite">Синхронизация выключена.</div>
+        <div class="memory-actions"><button id="historyNewConversation" type="button">＋ Новый диалог</button></div>
+        <div id="historyConversationList" style="display:grid;gap:6px"></div>
+      </div>
     </div>
   </details>
   <div class="local-memory" style="padding:8px 16px;border-top:1px solid #2a221c;background:#17130f;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
