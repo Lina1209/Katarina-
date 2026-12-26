@@ -664,14 +664,23 @@ async function inspectPublicGithubRepo() {
     if (!treeResponse.ok) throw new Error('Не удалось прочитать дерево файлов репозитория (HTTP ' + treeResponse.status + ').');
     const treeData = await treeResponse.json();
     const files = Array.isArray(treeData.tree) ? treeData.tree.filter(item => item.type === 'blob') : [];
-    const sourcePattern = /\\.(?:js|mjs|cjs|ts|tsx|jsx|html|css|py|go|rs|java|kt|swift|php|rb|vue|svelte)$/i;
-    const excluded = /(^|\\/)(?:node_modules|vendor|dist|build|coverage|\.git|\.next|\.vercel)(?:\\/|$)|(?:lock|\.min)\\./i;
-    const candidates = files.filter(file => file.size > 0 && file.size <= 60000 && !excluded.test(file.path) && (
-      sourcePattern.test(file.path) || /(^|\\/)README(?:\\.[^/]*)?$/i.test(file.path) ||
-      /(^|\\/)package\\.json$/i.test(file.path)
-    ));
+    const sourceExtensions = new Set(['js','mjs','cjs','ts','tsx','jsx','html','css','py','go','rs','java','kt','swift','php','rb','vue','svelte']);
+    const excludedDirs = new Set(['node_modules','vendor','dist','build','coverage','.git','.next','.vercel']);
+    const candidates = files.filter(file => {
+      const parts = file.path.split('/');
+      const basename = parts[parts.length - 1];
+      const extension = basename.includes('.') ? basename.split('.').pop().toLowerCase() : '';
+      return file.size > 0 && file.size <= 60000 &&
+        !parts.some(part => excludedDirs.has(part)) &&
+        (sourceExtensions.has(extension) || /^README(?:\.|$)/i.test(basename) || basename === 'package.json');
+    });
     candidates.sort((a,b) => {
-      const score = path => (/^(src|app|pages|lib|components)\\//i.test(path) ? 0 : /README/i.test(path) ? 2 : /package\\.json$/i.test(path) ? 3 : 1);
+      const score = path => {
+        const parts = path.split('/');
+        return ['src','app','pages','lib','components'].includes(parts[0]) ? 0 :
+          parts[parts.length - 1].toLowerCase().startsWith('readme') ? 2 :
+          parts[parts.length - 1] === 'package.json' ? 3 : 1;
+      };
       return score(a.path)-score(b.path) || a.path.length-b.path.length;
     });
     const selected = candidates.slice(0, 5);
