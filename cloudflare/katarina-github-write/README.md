@@ -19,6 +19,7 @@ Cloudflare Worker выполняет операции GitHub только пос
 Обычные variables:
 - `APP_ORIGIN=https://lina1209.github.io`
 - `ALLOWED_REPOSITORIES=Lina1209/Katarina-`
+- `ALLOWED_BRANCH_PREFIX=katarina/` (Worker rejects any other prefix)
 - `ACCESS_TEAM_DOMAIN` — имя команды Cloudflare Access без домена.
 - `ACCESS_AUD` — Audience Tag приложения Access.
 - `OWNER_EMAIL` — точный email владельца.
