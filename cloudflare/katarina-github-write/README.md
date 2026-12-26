@@ -32,6 +32,16 @@ GitHub App достаточно права Contents: Read and write. Не выд
 
 ## API (все запросы POST)
 
+### Получить ветки репозитория
+
+`POST /github/branches`
+
+```json
+{"repository":"Lina1209/Katarina-","ref":"main"}
+```
+
+Возвращает до 100 веток и SHA последнего коммита каждой ветки.
+
 ### Получить дерево репозитория
 
 `POST /github/tree`
