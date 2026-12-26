@@ -24,7 +24,7 @@ function pemBytes(p){
  if(label==="RSA PRIVATE KEY")return pkcs1ToPkcs8(der);
  throw Error("Unsupported private key format. Use the unencrypted RSA PEM downloaded from GitHub.");
 }
-function reply(data,status,origin){return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","access-control-allow-origin":origin,"access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"content-type, cf-access-jwt-assertion","vary":"Origin"}});}
+function reply(data,status,origin){return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","access-control-allow-origin":origin,"access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"content-type, cf-access-jwt-assertion","access-control-allow-credentials":"true","vary":"Origin"}});}
 async function ownerAccess(req,e){
  const t=req.headers.get("cf-access-jwt-assertion");if(!t||!e.ACCESS_TEAM_DOMAIN||!e.ACCESS_AUD||!e.OWNER_EMAIL)throw Error("Cloudflare Access is not configured.");
  const p=t.split(".");if(p.length!==3)throw Error("Invalid Access token.");const h=part(p[0]),v=part(p[1]),now=Math.floor(Date.now()/1000),iss="https://"+e.ACCESS_TEAM_DOMAIN+".cloudflareaccess.com";
@@ -70,6 +70,13 @@ async function readRequest(req,e){
  if(!allowedRepo(b.repository,e))throw Object.assign(Error("Repository is not allowlisted."),{status:403});
  if(!validRef(b.ref||"main"))throw Object.assign(Error("Invalid branch or ref."),{status:400});
  return {b,repo:b.repository,ref:b.ref||"main"};
+}
+async function readBranches(req,e,origin){
+ const {repo}=await readRequest(req,e),[owner,name]=repo.split("/"),token=await appToken(e);
+ const data=await api(token,"/repos/"+owner+"/"+name+"/branches?per_page=100");
+ const branches=(Array.isArray(data)?data:[]).filter(x=>x&&typeof x.name==="string"&&x.commit?.sha)
+   .map(x=>({name:x.name,sha:x.commit.sha}));
+ return reply({success:true,repository:repo,branches},200,origin);
 }
 async function readTree(req,e,origin){
  const {repo,ref}=await readRequest(req,e),[owner,name]=repo.split("/"),token=await appToken(e);
@@ -118,11 +125,11 @@ async function write(req,e,origin){
 export default {async fetch(req,env){
  const origin=req.headers.get("origin")||"",allowed=env.APP_ORIGIN||"";
  if(!allowed||origin!==allowed)return new Response("Forbidden",{status:403});
- if(req.method==="OPTIONS")return new Response(null,{status:204,headers:{"access-control-allow-origin":allowed,"access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"content-type, cf-access-jwt-assertion","access-control-max-age":"600","vary":"Origin"}});
+ if(req.method==="OPTIONS")return new Response(null,{status:204,headers:{"access-control-allow-origin":allowed,"access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"content-type, cf-access-jwt-assertion","access-control-allow-credentials":"true","access-control-max-age":"600","vary":"Origin"}});
  if(req.method!=="POST")return reply({error:"Not found."},404,origin);
  const route=new URL(req.url).pathname;
  try{
-  if(route==="/github/tree")return await readTree(req,env,origin);
+  if(route==="/github/branches")return await readBranches(req,env,origin);\n  if(route==="/github/tree")return await readTree(req,env,origin);
   if(route==="/github/file")return await readFile(req,env,origin);
   if(route==="/github/commit")return await write(req,env,origin);
   return reply({error:"Not found."},404,origin);
