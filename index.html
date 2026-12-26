@@ -1731,6 +1731,7 @@ window.addEventListener('katarina:history-loaded', event => {
   const container = document.getElementById('messages');
   if (!container) return;
   container.replaceChildren();
+  conversationMemory = [];
   for (const item of list) {
     if (!item || !['user', 'assistant'].includes(item.role) || typeof item.content !== 'string') continue;
     addMessage(item.content, item.role === 'assistant' ? 'katarina' : 'user');
