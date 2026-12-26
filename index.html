@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Катарина — ИИ-агент Мастерской</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #0e0c0a;
+    --panel: #1a1612;
+    --gold: #c4a574;
+    --cream: #efe6d6;
+    --accent: #8a5a32;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--cream);
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+  .avatar-col {
+    flex: 0 0 380px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at center, #2a221c 0%, #0e0c0a 70%);
+    position: relative;
+  }
+  .avatar-wrap {
+    width: 320px;
+    height: 320px;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 3px solid var(--gold);
+    box-shadow: 0 0 40px rgba(196,165,116,0.35);
+    position: relative;
+    animation: float 6s ease-in-out infinite;
+  }
+  .avatar-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.4s ease;
+  }
+  .avatar-wrap.speaking img {
+    animation: speak 0.35s ease-in-out infinite alternate;
+  }
+  .status {
+    margin-top: 18px;
+    font-size: 14px;
+    color: var(--gold);
+    letter-spacing: 0.5px;
+  }
+  .chat-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+  }
+  .messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .msg {
+    max-width: 78%;
+    padding: 12px 16px;
+    border-radius: 18px;
+    line-height: 1.45;
+    font-size: 15px;
+  }
+  .msg.user {
+    align-self: flex-end;
+    background: #2c241c;
+    color: var(--cream);
+  }
+  .msg.katarina {
+    align-self: flex-start;
+    background: linear-gradient(135deg, #3a2e24, #2a221c);
+    border: 1px solid rgba(196,165,116,0.25);
+  }
+  .input-row {
+    display: flex;
+    padding: 16px;
+    gap: 10px;
+    border-top: 1px solid #2a221c;
+  }
+  input {
+    flex: 1;
+    background: #221c18;
+    border: 1px solid #3a322c;
+    color: var(--cream);
+    padding: 14px 16px;
+    border-radius: 12px;
+    font-size: 15px;
+    outline: none;
+  }
+  button {
+    background: var(--gold);
+    color: #1a1612;
+    border: none;
+    padding: 0 22px;
+    border-radius: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover { filter: brightness(1.08); }
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+  }
+  @keyframes speak {
+    from { transform: scale(1); }
+    to { transform: scale(1.015) translateY(-1px); }
+  }
+</style>
+</head>
+<body>
+
+<div class="avatar-col">
+  <div class="avatar-wrap" id="avatar">
+    <!-- Замени src на свой файл или URL -->
+    <img id="avatarImg" src="katarina-avatar.jpg" alt="Катарина">
+  </div>
+  <div class="status" id="status">Слушаю…</div>
+</div>
+
+<div class="chat-col">
+  <div class="messages" id="messages"></div>
+  <div class="input-row">
+    <input id="input" placeholder="Напиши Катарине…" autocomplete="off">
+    <button id="send">Отправить</button>
+  </div>
+</div>
+
+<script>
+// === АВАТАР КАТАРИНЫ — ИИ-АГЕНТ ДЛЯ ЧАТ-БОТА ===
+// Легко переносится в любой проект (vanilla JS / React / Vue)
+
+const avatar = document.getElementById('avatar');
+const statusEl = document.getElementById('status');
+const messagesEl = document.getElementById('messages');
+const input = document.getElementById('input');
+const sendBtn = document.getElementById('send');
+
+let conversationMemory = [];
+let isSpeaking = false;
+
+function addMessage(text, who) {
+  const div = document.createElement('div');
+  div.className = `msg ${who}`;
+  div.textContent = text;
+  messagesEl.appendChild(div);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  conversationMemory.push({ role: who, text });
+}
+
+function speak(text) {
+  if (!window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = 'ru-RU';
+  utter.rate = 0.95;
+  utter.pitch = 1.05;
+  utter.onstart = () => {
+    isSpeaking = true;
+    avatar.classList.add('speaking');
+    statusEl.textContent = 'Говорит…';
+  };
+  utter.onend = () => {
+    isSpeaking = false;
+    avatar.classList.remove('speaking');
+    statusEl.textContent = 'Слушаю…';
+  };
+  speechSynthesis.speak(utter);
+}
+
+// Простая развивающаяся логика ответов (можно заменить на запрос к LLM)
+function generateResponse(userText) {
+  const lower = userText.toLowerCase();
+  const memoryHint = conversationMemory.length > 2 
+    ? " Я помню наш разговор." 
+    : "";
+
+  if (lower.includes('привет') || lower.includes('здравствуй')) 
+    return "Привет! Я Катарина из Мастерской. Рада тебя видеть. Чем займёмся сегодня — рисуем, мечтаем или просто поболтаем?" + memoryHint;
+  if (lower.includes('рисуй') || lower.includes('нарисуй') || lower.includes('арт'))
+    return "С удовольствием! Опиши, что хочешь увидеть — и я подскажу, как это воплотить, или просто вдохновлю тебя." + memoryHint;
+  if (lower.includes('кто ты') || lower.includes('что ты'))
+    return "Я Катарина — твой творческий ИИ-агент. Я учусь у наших разговоров, становлюсь внимательнее и помогаю воплощать идеи в жизнь." + memoryHint;
+  if (lower.includes('спасибо'))
+    return "Всегда пожалуйста. Мне нравится быть рядом, когда ты творишь.";
+
+  // Эволюционирующий ответ по умолчанию
+  const replies = [
+    "Интересно… Расскажи подробнее, я слушаю.",
+    "Я запомнила. Хочешь, развинем эту мысль вместе?",
+    "Звучит красиво. Давай подумаем, как это можно нарисовать или описать.",
+    "Я здесь. Продолжай — мне важно понимать тебя лучше с каждым сообщением."
+  ];
+  return replies[Math.floor(Math.random() * replies.length)] + memoryHint;
+}
+
+function handleSend() {
+  const text = input.value.trim();
+  if (!text || isSpeaking) return;
+  addMessage(text, 'user');
+  input.value = '';
+  statusEl.textContent = 'Думаю…';
+
+  setTimeout(() => {
+    const reply = generateResponse(text);
+    addMessage(reply, 'katarina');
+    speak(reply);
+  }, 600);
+}
+
+sendBtn.addEventListener('click', handleSend);
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter') handleSend();
+});
+
+// Приветствие
+setTimeout(() => {
+  const hello = "Привет! Я Катарина. Готова творить и общаться. Напиши мне что-нибудь.";
+  addMessage(hello, 'katarina');
+  speak(hello);
+}, 800);
+</script>
+</body>
+</html>
