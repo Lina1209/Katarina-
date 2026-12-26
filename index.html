@@ -105,6 +105,14 @@
     background: linear-gradient(135deg, #3a2e24, #2a221c);
     border: 1px solid rgba(196,165,116,0.25);
   }
+  .attachment-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 16px 0;background:#1a1612}
+  .attach-button{height:38px;padding:0 12px;border:1px solid #66533b;background:#2c241c;color:var(--cream);border-radius:10px}
+  .attachment-hint{color:#b6a995;font-size:12px}
+  .attachment-list{display:flex;flex-wrap:wrap;gap:8px;padding:8px 16px 0;background:#1a1612}
+  .attachment-item{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;border:1px solid #4a3b2d;background:#221c18;border-radius:10px;padding:7px 9px;color:var(--cream);font-size:12px}
+  .attachment-item img{width:42px;height:42px;object-fit:cover;border-radius:6px}
+  .attachment-item .file-name{overflow-wrap:anywhere;max-width:190px}
+  .attachment-item button{height:28px;width:28px;padding:0;border-radius:7px;background:#49382a;color:var(--cream)}
   .input-row {
     display: flex;
     padding: 16px;
@@ -242,6 +250,12 @@
     <button id="clearLocalMemory" type="button" style="height:auto;min-height:36px;padding:7px 10px;background:#3a2e24;color:var(--cream)">Очистить память</button>
     <span id="localMemoryStatus" class="memory-muted" role="status" aria-live="polite">Выключено · ничего не сохраняется</span>
   </div>
+  <div class="attachment-toolbar">
+    <button id="attachButton" class="attach-button" type="button">＋ Прикрепить</button>
+    <input id="attachmentInput" type="file" accept="image/*,audio/*,video/*,.pdf,.doc,.docx,.txt,.md,.rtf,.csv,.json,.xls,.xlsx,.ppt,.pptx,.odt,.epub" multiple hidden>
+    <span class="attachment-hint">Фото · документы · видео · аудио</span>
+  </div>
+  <div id="attachmentList" class="attachment-list" aria-live="polite" hidden></div>
   <div class="input-row">
     <input id="input" placeholder="Напиши или скажи Катарине…" autocomplete="off">
     <button id="mic" title="Голосовой ввод">🎤</button>
@@ -654,11 +668,88 @@ function freeLocalReply(userText) {
   return 'Я внимательно прочитала твоё сообщение. В бесплатном режиме мои ответы формируются локальными правилами, а не большой языковой моделью, поэтому мне может понадобиться уточнение. Расскажи чуть подробнее, чего ты ожидаешь или какой результат тебе нужен — я помогу структурировать задачу.';
 }
 
+let pendingAttachments = [];
+const attachmentInput = document.getElementById('attachmentInput');
+const attachButton = document.getElementById('attachButton');
+const attachmentList = document.getElementById('attachmentList');
+
+function formatBytes(bytes) {
+  if(bytes<1024)return bytes+' Б';
+  if(bytes<1048576)return Math.round(bytes/1024)+' КБ';
+  return (bytes/1048576).toFixed(1)+' МБ';
+}
+function renderAttachments() {
+  attachmentList.replaceChildren(); attachmentList.hidden=!pendingAttachments.length;
+  pendingAttachments.forEach((item,index)=>{
+    const card=document.createElement('div');card.className='attachment-item';
+    if(item.url&&item.file.type.startsWith('image/')){const img=document.createElement('img');img.src=item.url;img.alt='Предпросмотр '+item.file.name;card.appendChild(img);}
+    else{const icon=document.createElement('span');icon.textContent=item.file.type.startsWith('audio/')?'🎧':item.file.type.startsWith('video/')?'🎬':'📎';card.appendChild(icon);}
+    const name=document.createElement('span');name.className='file-name';name.textContent=item.file.name+' · '+formatBytes(item.file.size);card.appendChild(name);
+    const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.title='Убрать файл';
+    remove.addEventListener('click',()=>{if(item.url)URL.revokeObjectURL(item.url);pendingAttachments.splice(index,1);renderAttachments();});
+    card.appendChild(remove);attachmentList.appendChild(card);
+  });
+}
+attachButton.addEventListener('click',()=>attachmentInput.click());
+attachmentInput.addEventListener('change',()=>{
+  for(const file of Array.from(attachmentInput.files||[])){
+    if(pendingAttachments.some(x=>x.file.name===file.name&&x.file.size===file.size))continue;
+    pendingAttachments.push({file,url:file.type.startsWith('image/')?URL.createObjectURL(file):null});
+  }
+  renderAttachments();attachmentInput.value='';
+});
+function loadScriptOnce(src,globalName){
+  return new Promise((resolve,reject)=>{
+    if(window[globalName])return resolve(window[globalName]);
+    const script=document.createElement('script');script.src=src;script.async=true;
+    script.onload=()=>window[globalName]?resolve(window[globalName]):reject(new Error('Библиотека не загрузилась'));
+    script.onerror=()=>reject(new Error('Не удалось загрузить библиотеку'));document.head.appendChild(script);
+  });
+}
+async function extractAttachmentText(item){
+  const file=item.file,type=file.type||'',name=file.name.toLowerCase();
+  if(type.startsWith('text/')||/\.(txt|md|csv|json|rtf|xml|html)$/i.test(name)){
+    let value=await file.text();
+    if(/\.rtf$/i.test(name)||type==='application/rtf')value=value.replace(/\\'[0-9a-f]{2}/gi,' ').replace(/\\[a-z]+-?\d* ?/gi,' ').replace(/[{}]/g,' ');
+    return value.slice(0,16000);
+  }
+  if(type==='application/pdf'||name.endsWith('.pdf')){
+    const pdfjs=await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js','pdfjsLib');
+    pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const doc=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;let out='';
+    for(let p=1;p<=Math.min(doc.numPages,10);p++){const page=await doc.getPage(p),content=await page.getTextContent();out+='\n[Страница '+p+']\n'+content.items.map(x=>x.str).join(' ')+'\n';if(out.length>16000)break;}
+    return out||'В PDF не найден текстовый слой. Возможно, это скан.';
+  }
+  if(/\.docx$/i.test(name)||type.includes('wordprocessingml')){
+    const mammoth=await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js','mammoth');
+    const result=await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});return String(result.value||'').slice(0,16000);
+  }
+  if(/\.(xlsx|xls)$/i.test(name)||type.includes('spreadsheet')){
+    const XLSX=await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js','XLSX');
+    const book=XLSX.read(await file.arrayBuffer(),{type:'array'});
+    return book.SheetNames.slice(0,6).map(sheet=>'[Лист: '+sheet+']\n'+XLSX.utils.sheet_to_csv(book.Sheets[sheet])).join('\n').slice(0,16000);
+  }
+  if(type.startsWith('image/')){
+    try{const Tesseract=await loadScriptOnce('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js','Tesseract');const result=await Tesseract.recognize(file,'rus+eng');return 'Распознанный текст с изображения:\n'+String(result.data.text||'').slice(0,10000);}
+    catch(error){return 'Изображение прикреплено, но распознавание текста сейчас недоступно. Визуальное описание изображения пока не поддерживается.';}
+  }
+  if(type.startsWith('audio/'))return 'Аудиофайл прикреплён. Автоматическая расшифровка загруженного аудио пока не подключена.';
+  if(type.startsWith('video/'))return 'Видеофайл прикреплён. Автоматический анализ сцен пока не подключён.';
+  return 'Файл прикреплён. Извлечение содержимого этого формата пока не подключено.';
+}
+async function prepareAttachments(){
+  const results=[];
+  for(const item of pendingAttachments){let extracted='';try{extracted=await extractAttachmentText(item);}catch(error){console.warn('Attachment read failed:',item.file.name,error);extracted='Не удалось прочитать содержимое файла в браузере.';}
+    results.push({name:item.file.name,type:item.file.type,size:item.file.size,text:extracted});}
+  return results;
+}
+function clearAttachments(){pendingAttachments.forEach(item=>{if(item.url)URL.revokeObjectURL(item.url);});pendingAttachments=[];renderAttachments();}
+
 let isSending = false;
 
 async function handleSend(text) {
   text = (text || input.value).trim();
-  if (!text || isSending) return;
+  if ((!text && pendingAttachments.length===0) || isSending) return;
 
   // Не теряем сообщение, если приветствие или предыдущий ответ ещё звучит.
   if (isSpeaking && window.speechSynthesis) {
@@ -670,9 +761,14 @@ async function handleSend(text) {
   isSending = true;
   sendBtn.disabled = true;
   sendBtn.textContent = 'Отвечаю…';
-  addMessage(text, 'user');
+  const originalText=text;
+  let attached=[];
+  if(pendingAttachments.length){sendBtn.textContent='Читаю вложения…';attached=await prepareAttachments();clearAttachments();}
+  addMessage(originalText || 'Посмотри, пожалуйста, прикреплённые материалы.', 'user');
+  if(attached.length){const note=attached.map(item=>'📎 '+item.name+'\n'+item.text.slice(0,700)).join('\n\n');addMessage(note,'user');}
+  text=(originalText?originalText+'\n\n':'')+attached.map(item=>'Файл: '+item.name+'\n'+item.text).join('\n\n');
   input.value = '';
-  const userEmotion = emotionForText(text);
+  const userEmotion = emotionForText(originalText);
   setEmotion('thinking emotion-' + userEmotion);
   if (userEmotion === 'happy') gesture('excited');
   else if (userEmotion === 'curious') gesture('tilt');
@@ -680,7 +776,12 @@ async function handleSend(text) {
 
   try {
     let reply;
-    if (isWeatherQuestion(text)) {
+    if(attached.length){
+      const hasReadable=attached.some(item=>item.text&&!/^(Аудиофайл|Видеофайл|Изображение прикреплено|Файл прикреплён)/.test(item.text));
+      reply='Я получила '+attached.length+' вложение(й). ';
+      if(hasReadable)reply+='Мне удалось извлечь текст из некоторых материалов — он показан выше. ';
+      reply+='Важно: сейчас бесплатный режим умеет читать текстовые файлы, DOCX, часть PDF и таблицы, а также распознавать текст на изображениях. Полноценное понимание фотографий, расшифровка загруженного аудио и анализ видеосцен ещё не подключены. Скажи, какую именно задачу выполнить с полученным текстом.';
+    } else if (isWeatherQuestion(text)) {
       try { reply = await getWeatherReply(text); }
       catch (error) { console.warn('Katarina weather lookup failed:', error); reply = 'Я поняла, что ты спрашиваешь о погоде, но сейчас не смогла получить свежий прогноз. Проверь интернет и попробуй ещё раз.'; }
     } else if (isTimeQuestion(text)) {
