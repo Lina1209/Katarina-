@@ -6,10 +6,16 @@ on:
       - "katarina/**"
     paths:
       - "cloudflare/katarina-github-write/**"
+      - "index.html"
+      - "katarina-memory.js"
+      - "sw.js"
       - ".github/workflows/katarina-worker-check.yml"
   pull_request:
     paths:
       - "cloudflare/katarina-github-write/**"
+      - "index.html"
+      - "katarina-memory.js"
+      - "sw.js"
       - ".github/workflows/katarina-worker-check.yml"
 
 permissions:
