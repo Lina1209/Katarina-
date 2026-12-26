@@ -234,7 +234,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="./katarina-memory.js?v=1" defer></script>
+<script src="./katarina-memory.js?v=2" defer></script>
 <script>
 const avatar = document.getElementById('avatar');
 const avatarVideo = document.getElementById('avatarVideo');
@@ -352,37 +352,16 @@ function speak(text, emotion = 'warm') {
 }
 
 async function callLLM(userText) {
-  if (!LLM_CONFIG.apiKey && !LLM_CONFIG.endpoint.includes('localhost')) {
-    return fallbackResponse(userText);
-  }
-
-  const messages = [
-    { role: "system", content: "Ты Катарина — тёплый, творческий ИИ-агент из Мастерской Катарины. Отвечай по-русски, дружелюбно, с лёгкой художественной душой. Будь короткой и живой." },
-    ...conversationMemory.slice(-10)
-  ];
-
-  try {
+  if (window.KATARINA_AUTH?.isReady()) {
     statusEl.textContent = 'Думаю…';
     setEmotion('thinking');
-    const res = await fetch(LLM_CONFIG.endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': LLM_CONFIG.apiKey ? `Bearer ${LLM_CONFIG.apiKey}` : ''
-      },
-      body: JSON.stringify({
-        model: LLM_CONFIG.model,
-        messages,
-        temperature: 0.8,
-        max_tokens: 300
-      })
-    });
-    const data = await res.json();
-    return data.choices?.[0]?.message?.content || fallbackResponse(userText);
-  } catch (e) {
-    console.warn(e);
-    return fallbackResponse(userText);
+    const result = await window.KATARINA_AUTH.chat(userText, conversationMemory.slice(-20));
+    return result.reply;
   }
+  if (window.KATARINA_AUTH?.isSignedIn()) {
+    throw new Error("Сервер памяти Катарины ещё не включён. Я не буду отправлять диалог в пространство другой помощницы.");
+  }
+  return fallbackResponse(userText);
 }
 
 function fallbackResponse(userText) {
@@ -404,7 +383,12 @@ async function handleSend(text) {
   else if (userEmotion === 'curious') gesture('tilt');
   else if (userEmotion === 'sad') gesture('nod');
 
-  const reply = await callLLM(text);
+  let reply;
+  try {
+    reply = await callLLM(text);
+  } catch (error) {
+    reply = "Не получилось получить ответ от защищённого сервера: " + error.message;
+  }
   addMessage(reply, 'katarina');
   const emotion = emotionForText(reply);
   setEmotion('emotion-' + emotion);
