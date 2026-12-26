@@ -52,7 +52,7 @@ function validPath(p){
    p.split("/").some(x=>!x||x==="."||x===".."||x.length>100)||
    /(^|\/)(\.git|\.github|node_modules|vendor|secrets?)(\/|$)/i.test(p)||
    /(^|\/)(\.env(?:\..*)?|\.dev\.vars|credentials?\.json|id_(?:rsa|ed25519)|.*\.(?:pem|key|p12|pfx|keystore))$/i.test(p)||
-   /(^|\/)(?:wrangler\.toml|\.npmrc)$/i.test(p)) throw Error("File path is not allowed.");
+   /(^|\/)(?:wrangler\.toml|\.npmrc|\.gitmodules)$/i.test(p)) throw Error("File path is not allowed.");
 }
 function allowedRepo(repo,e){
  const allow=(e.ALLOWED_REPOSITORIES||"").split(",").map(x=>x.trim()).filter(Boolean);
@@ -60,7 +60,7 @@ function allowedRepo(repo,e){
 }
 function validRef(ref){
  return typeof ref==="string"&&ref.length>0&&ref.length<=120&&!ref.startsWith("/")&&!ref.includes("\\")&&
-   !ref.split("/").some(x=>!x||x==="."||x==="..")&&/^[A-Za-z0-9._/-]+$/.test(ref);
+   !ref.split("/").some(x=>!x||x==="."||x==="..")&&/^[A-Za-z0-9._/-]+$/.test(ref)&&!ref.includes("//");
 }
 async function readRequest(req,e){
  await ownerAccess(req,e);
@@ -95,9 +95,9 @@ async function write(req,e,origin){
  const raw=await req.text();if(enc(raw).byteLength>MAX_BODY)return reply({error:"Request too large."},413,origin);
  let b;try{b=JSON.parse(raw);}catch{return reply({error:"Invalid JSON."},400,origin);}
  const allow=(e.ALLOWED_REPOSITORIES||"").split(",").map(x=>x.trim()).filter(Boolean),repo=b.repository;
- if(typeof repo!=="string"||!allow.includes(repo))return reply({error:"Repository is not allowlisted."},403,origin);
+ if(!allowedRepo(repo,e))return reply({error:"Repository is not allowlisted."},403,origin);
  const [owner,name]=repo.split("/"),base=b.baseBranch,branch=b.branch;
- if(!owner||!name||typeof base!=="string"||!base||base.length>120||typeof branch!=="string"||!/^katarina\/[a-z0-9._/-]{1,100}$/i.test(branch)||branch.split("/").some(x=>!x||x==="."||x===".."))return reply({error:"Invalid repository or branch."},400,origin);
+ if(!validRef(base)||typeof branch!=="string"||!/^katarina\/[a-z0-9._/-]{1,100}$/i.test(branch)||branch.split("/").some(x=>!x||x==="."||x===".."))return reply({error:"Invalid repository or branch."},400,origin);
  if(!Array.isArray(b.files)||b.files.length<1||b.files.length>MAX_FILES)return reply({error:"Select 1–5 files."},400,origin);
  const seen=new Set();for(const f of b.files){validPath(f.path);if(seen.has(f.path))return reply({error:"Duplicate file path."},400,origin);seen.add(f.path);if(f.approved!==true||typeof f.expectedSha!=="string"||!/^[0-9a-f]{40}$/i.test(f.expectedSha)||typeof f.content!=="string")return reply({error:"Every file needs explicit approval, expected SHA and UTF-8 text."},400,origin);if(enc(f.content).byteLength>MAX_FILE)return reply({error:"File exceeds 45 KB."},413,origin);}
  if(typeof b.message!=="string"||!b.message.trim()||b.message.length>180||typeof b.baseSha!=="string"||!/^[0-9a-f]{40}$/i.test(b.baseSha))return reply({error:"Commit message and exact base SHA are required."},400,origin);
