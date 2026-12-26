@@ -284,6 +284,22 @@
         <button id="saveGithubReport" type="button" hidden>Сохранить отчёт в журнал</button>
         <button id="createGithubFixPlan" type="button" hidden>Составить план исправлений</button>
         <div id="githubFixPlan" class="memory-muted" style="white-space:pre-wrap"></div>
+        <div id="githubBranchTools" style="border-top:1px solid #3a322c;padding-top:10px;display:grid;gap:8px">
+          <strong style="color:var(--gold)">Безопасная подготовка изменений</strong>
+          <p class="memory-muted">Можно прочитать публичные ветки и подготовить точный запрос. Это не меняет GitHub. Запись в отдельную ветку возможна только после просмотра полного diff и отдельного подтверждения каждого файла через защищённое подключение.</p>
+          <button id="loadGithubBranches" type="button">Прочитать ветки проекта</button>
+          <label class="memory-muted" for="githubBaseBranch">Исходная ветка</label>
+          <select id="githubBaseBranch" style="width:100%;padding:10px;border-radius:10px;background:#221c18;color:var(--cream);border:1px solid #66533b"><option value="">Сначала прочитай ветки</option></select>
+          <div id="githubBranchesStatus" class="memory-muted" role="status" aria-live="polite">Ветки ещё не загружены.</div>
+          <label class="memory-muted" for="githubChangeFiles">Точные пути файлов (по одному в строке)</label>
+          <textarea id="githubChangeFiles" rows="3" maxlength="1200" placeholder="src/app.js&#10;index.html" style="width:100%;padding:10px;border-radius:10px;background:#221c18;color:var(--cream);border:1px solid #66533b"></textarea>
+          <label class="memory-muted" for="githubChangeGoal">Что изменить и как проверить</label>
+          <textarea id="githubChangeGoal" rows="4" maxlength="2400" placeholder="Опиши проблему, желаемое поведение и критерии проверки." style="width:100%;padding:10px;border-radius:10px;background:#221c18;color:var(--cream);border:1px solid #66533b"></textarea>
+          <label style="display:flex;gap:8px;align-items:flex-start;color:#b6a995;font-size:13px"><input id="githubChangeConsent" type="checkbox" style="width:auto;flex:none;margin-top:3px"> Подтверждаю этот перечень файлов и описание как запрос на подготовку отдельной ветки. Запись и публикация пока не выполняются.</label>
+          <button id="prepareGithubChangeRequest" type="button">Подготовить запрос на изменение</button>
+          <div id="githubChangeRequestStatus" class="memory-muted" role="status" aria-live="polite"></div>
+          <pre id="githubChangeRequestPreview" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#221c18;padding:10px;border-radius:10px;color:var(--cream);font-size:12px"></pre>
+        </div>
         <div id="githubReviewJournal" style="display:grid;gap:8px"></div>
       </div>
     </div>
@@ -635,6 +651,18 @@ const githubInspectStatus = document.getElementById('githubInspectStatus');
 const saveGithubReportButton = document.getElementById('saveGithubReport');
 const createGithubFixPlanButton = document.getElementById('createGithubFixPlan');
 const githubFixPlan = document.getElementById('githubFixPlan');
+
+const loadGithubBranchesButton = document.getElementById('loadGithubBranches');
+const githubBaseBranch = document.getElementById('githubBaseBranch');
+const githubBranchesStatus = document.getElementById('githubBranchesStatus');
+const githubChangeFiles = document.getElementById('githubChangeFiles');
+const githubChangeGoal = document.getElementById('githubChangeGoal');
+const githubChangeConsent = document.getElementById('githubChangeConsent');
+const prepareGithubChangeRequestButton = document.getElementById('prepareGithubChangeRequest');
+const githubChangeRequestStatus = document.getElementById('githubChangeRequestStatus');
+const githubChangeRequestPreview = document.getElementById('githubChangeRequestPreview');
+let githubBranchRepo = null;
+
 const githubReviewJournal = document.getElementById('githubReviewJournal');
 let lastGithubPlan = '';
 const GITHUB_REVIEW_JOURNAL_KEY = 'katarina-project-reviews-v1';
@@ -807,6 +835,82 @@ async function inspectPublicGithubRepo() {
     inspectGithubRepoButton.disabled = false;
   }
 }
+
+
+async function loadPublicGithubBranches() {
+  loadGithubBranchesButton.disabled = true;
+  githubBranchesStatus.textContent = 'Читаю список веток…';
+  try {
+    const parsed = parsePublicGithubRepo(githubRepoInput.value);
+    const url = 'https://api.github.com/repos/' + encodeURIComponent(parsed.owner) + '/' + encodeURIComponent(parsed.repo) + '/branches?per_page=100';
+    const response = await fetch(url, { headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } });
+    if (!response.ok) throw new Error(response.status === 404 ? 'Репозиторий не найден или закрыт.' : response.status === 403 ? 'GitHub ограничил частоту запросов.' : 'GitHub ответил с кодом ' + response.status);
+    const branches = await response.json();
+    if (!Array.isArray(branches) || !branches.length) throw new Error('GitHub не вернул ветки.');
+    githubBaseBranch.replaceChildren();
+    for (const item of branches) {
+      if (!item || typeof item.name !== 'string') continue;
+      const option = document.createElement('option');
+      option.value = item.name;
+      option.textContent = item.name;
+      githubBaseBranch.append(option);
+    }
+    githubBranchRepo = parsed.owner + '/' + parsed.repo;
+    githubBranchesStatus.textContent = 'Найдено веток: ' + branches.length + '. Только чтение; ветки не создавались и не изменялись.';
+  } catch (error) {
+    githubBranchesStatus.textContent = error?.message || 'Не удалось прочитать ветки.';
+  } finally {
+    loadGithubBranchesButton.disabled = false;
+  }
+}
+
+function prepareGithubChangeRequest() {
+  const files = [...new Set(githubChangeFiles.value.split('\n').map(value => value.trim()).filter(Boolean))];
+  const goal = githubChangeGoal.value.trim();
+  const baseBranch = githubBaseBranch.value;
+  if (!githubBranchRepo || !baseBranch) {
+    githubChangeRequestStatus.textContent = 'Сначала прочитай ветки публичного репозитория.';
+    return;
+  }
+  if (!files.length || !goal) {
+    githubChangeRequestStatus.textContent = 'Укажи точные пути файлов и цель изменения.';
+    return;
+  }
+  if (!githubChangeConsent.checked) {
+    githubChangeRequestStatus.textContent = 'Поставь отметку согласия для этого запроса.';
+    return;
+  }
+  if (files.some(path => path.startsWith('/') || path.includes('..') || path.includes('\\') || path.length > 180)) {
+    githubChangeRequestStatus.textContent = 'Исправь пути: нужны относительные пути внутри репозитория без «..».';
+    return;
+  }
+  const proposedBranch = 'katarina/review-' + new Date().toISOString().slice(0,10).replace(/-/g,'');
+  const packet = [
+    'ЗАПРОС НА БЕЗОПАСНУЮ ПОДГОТОВКУ ИЗМЕНЕНИЙ',
+    'Репозиторий: ' + githubBranchRepo,
+    'Исходная ветка: ' + baseBranch,
+    'Предлагаемая отдельная ветка: ' + proposedBranch,
+    'Файлы:',
+    ...files.map(path => '- ' + path),
+    'Цель и критерии: ' + goal,
+    '',
+    'Обязательные следующие шаги: получить актуальное содержимое и SHA каждого файла; подготовить полный diff; показать diff; получить отдельное подтверждение на каждый файл; записывать только в отдельную ветку. Не менять основную ветку, не сливать PR и не публиковать без отдельного согласия.'
+  ].join('\n');
+  githubChangeRequestPreview.textContent = packet;
+  githubChangeRequestStatus.textContent = 'Запрос подготовлен в браузере. GitHub не изменён; ветка не создана.';
+  githubChangeConsent.checked = false;
+  try {
+    const key = 'katarina-github-change-requests-v1';
+    const previous = JSON.parse(localStorage.getItem(key) || '[]');
+    const rows = Array.isArray(previous) ? previous : [];
+    rows.push({ repository: githubBranchRepo, baseBranch, proposedBranch, files, goal, createdAt: new Date().toISOString() });
+    localStorage.setItem(key, JSON.stringify(rows.slice(-10)));
+  } catch (error) {
+    githubChangeRequestStatus.textContent += ' Не удалось сохранить локальную копию запроса.';
+  }
+}
+loadGithubBranchesButton.addEventListener('click', loadPublicGithubBranches);
+prepareGithubChangeRequestButton.addEventListener('click', prepareGithubChangeRequest);
 
 async function createGithubFixPlan() {
   if (!lastGithubReport) return;
