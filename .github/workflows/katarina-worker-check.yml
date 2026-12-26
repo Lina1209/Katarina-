@@ -1,0 +1,30 @@
+name: Katarina Worker checks
+
+on:
+  push:
+    branches:
+      - "katarina/**"
+    paths:
+      - "cloudflare/katarina-github-write/**"
+      - ".github/workflows/katarina-worker-check.yml"
+  pull_request:
+    paths:
+      - "cloudflare/katarina-github-write/**"
+      - ".github/workflows/katarina-worker-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  worker-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare/katarina-github-write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run check
+      - run: npm test
