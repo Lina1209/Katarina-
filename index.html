@@ -394,8 +394,6 @@ function applyAvatarOutfit(value) {
   vectorAvatar.hidden = mode === 'video';
   if (mode === 'video') {
     if (avatarVideo.error) showFallback();
-try { applyAvatarOutfit(localStorage.getItem(AVATAR_OUTFIT_KEY) || 'video'); }
-catch { applyAvatarOutfit('video'); }
     else {
       avatarVideo.hidden = false;
       avatarFallback.hidden = true;
@@ -412,6 +410,8 @@ avatarOutfitSelect.addEventListener('change', () => applyAvatarOutfit(avatarOutf
 avatarVideo.addEventListener('error', showFallback);
 avatarVideo.querySelector('source').addEventListener('error', showFallback);
 if (avatarVideo.error) showFallback();
+try { applyAvatarOutfit(localStorage.getItem(AVATAR_OUTFIT_KEY) || 'video'); }
+catch { applyAvatarOutfit('video'); }
 const statusEl = document.getElementById('status');
 const messagesEl = document.getElementById('messages');
 const input = document.getElementById('input');
