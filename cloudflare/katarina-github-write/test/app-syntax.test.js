@@ -33,3 +33,13 @@ test("cloud history is opt-in and excludes attachment payloads", async () => {
   const html = await readFile(new URL("index.html", root), "utf8");
   assert.match(html, /Вложения и файлы не копируются/);
 });
+
+test("cloud AI chat is explicit opt-in and requires sign-in", async () => {
+  const html = await readFile(new URL("index.html", root), "utf8");
+  const memory = await readFile(new URL("katarina-memory.js", root), "utf8");
+  assert.match(html, /id="cloudAiEnabled" type="checkbox"/);
+  assert.doesNotMatch(html.match(/<input id="cloudAiEnabled"[^>]*>/)?.[0] || "", /checked/);
+  assert.match(html, /window\.KATARINA_AUTH\.chat\(text, history\)/);
+  assert.match(html, /window\.KATARINA_AUTH\?\.isSignedIn\?\.\(\)/);
+  assert.match(memory, /async chat\(message, history = \[\]\) \{\s*if \(!this\.isSignedIn\(\)\)/);
+});
