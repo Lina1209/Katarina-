@@ -683,7 +683,9 @@ function renderAttachments() {
   pendingAttachments.forEach((item,index)=>{
     const card=document.createElement('div');card.className='attachment-item';
     if(item.url&&item.file.type.startsWith('image/')){const img=document.createElement('img');img.src=item.url;img.alt='Предпросмотр '+item.file.name;card.appendChild(img);}
-    else{const icon=document.createElement('span');icon.textContent=item.file.type.startsWith('audio/')?'🎧':item.file.type.startsWith('video/')?'🎬':'📎';card.appendChild(icon);}
+    else if(item.url&&item.file.type.startsWith('audio/')){const audio=document.createElement('audio');audio.src=item.url;audio.controls=true;audio.style.maxWidth='150px';card.appendChild(audio);}
+    else if(item.url&&item.file.type.startsWith('video/')){const video=document.createElement('video');video.src=item.url;video.controls=true;video.muted=true;video.style.width='110px';video.style.maxHeight='70px';card.appendChild(video);}
+    else{const icon=document.createElement('span');icon.textContent='📎';card.appendChild(icon);}
     const name=document.createElement('span');name.className='file-name';name.textContent=item.file.name+' · '+formatBytes(item.file.size);card.appendChild(name);
     const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.title='Убрать файл';
     remove.addEventListener('click',()=>{if(item.url)URL.revokeObjectURL(item.url);pendingAttachments.splice(index,1);renderAttachments();});
@@ -694,7 +696,7 @@ attachButton.addEventListener('click',()=>attachmentInput.click());
 attachmentInput.addEventListener('change',()=>{
   for(const file of Array.from(attachmentInput.files||[])){
     if(pendingAttachments.some(x=>x.file.name===file.name&&x.file.size===file.size))continue;
-    pendingAttachments.push({file,url:file.type.startsWith('image/')?URL.createObjectURL(file):null});
+    pendingAttachments.push({file,url:(file.type.startsWith('image/')||file.type.startsWith('audio/')||file.type.startsWith('video/'))?URL.createObjectURL(file):null});
   }
   renderAttachments();attachmentInput.value='';
 });
