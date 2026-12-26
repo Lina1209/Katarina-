@@ -299,6 +299,16 @@
           <button id="prepareGithubChangeRequest" type="button">Подготовить запрос на изменение</button>
           <div id="githubChangeRequestStatus" class="memory-muted" role="status" aria-live="polite"></div>
           <pre id="githubChangeRequestPreview" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#221c18;padding:10px;border-radius:10px;color:var(--cream);font-size:12px"></pre>
+
+          <div style="border-top:1px solid #3a322c;padding-top:10px;display:grid;gap:8px">
+            <strong style="color:var(--gold)">Файлы и построчный просмотр изменений</strong>
+            <p class="memory-muted">Катарина загрузит исходные файлы выбранной публичной ветки. Ты сможешь внести или вставить исправления в черновик, увидеть сравнение и отдельно отметить каждый файл. Здесь ничего не записывается в GitHub.</p>
+            <button id="readGithubChangeFiles" type="button">Загрузить исходные файлы</button>
+            <div id="githubFileDraftStatus" class="memory-muted" role="status" aria-live="polite">Сначала укажи файлы выше и загрузи ветки.</div>
+            <div id="githubFileDrafts" style="display:grid;gap:12px"></div>
+            <button id="buildGithubDiffPacket" type="button">Показать diff и подтверждения</button>
+            <pre id="githubDiffPacket" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#221c18;padding:10px;border-radius:10px;color:var(--cream);font-size:12px"></pre>
+          </div>
         </div>
         <div id="githubReviewJournal" style="display:grid;gap:8px"></div>
       </div>
@@ -662,6 +672,103 @@ const prepareGithubChangeRequestButton = document.getElementById('prepareGithubC
 const githubChangeRequestStatus = document.getElementById('githubChangeRequestStatus');
 const githubChangeRequestPreview = document.getElementById('githubChangeRequestPreview');
 let githubBranchRepo = null;
+
+const readGithubChangeFilesButton = document.getElementById('readGithubChangeFiles');
+const githubFileDraftStatus = document.getElementById('githubFileDraftStatus');
+const githubFileDrafts = document.getElementById('githubFileDrafts');
+const buildGithubDiffPacketButton = document.getElementById('buildGithubDiffPacket');
+const githubDiffPacket = document.getElementById('githubDiffPacket');
+let githubDraftFiles = [];
+
+function makeGithubDiff(beforeText, afterText, path) {
+  const before = beforeText.split('\n');
+  const after = afterText.split('\n');
+  if (before.length > 350 || after.length > 350 || before.length * after.length > 50000) {
+    return '--- ' + path + '\n+++ ' + path + '\n[Файл слишком большой для локального построчного сопоставления; ниже доступен полный исходный и новый текст в редакторе.]';
+  }
+  const dp = Array.from({length: before.length + 1}, () => new Uint16Array(after.length + 1));
+  for (let i = before.length - 1; i >= 0; i--) {
+    for (let j = after.length - 1; j >= 0; j--) {
+      dp[i][j] = before[i] === after[j] ? dp[i+1][j+1] + 1 : Math.max(dp[i+1][j], dp[i][j+1]);
+    }
+  }
+  const lines = ['--- ' + path, '+++ ' + path];
+  let i=0,j=0;
+  while(i<before.length || j<after.length) {
+    if(i<before.length && j<after.length && before[i]===after[j]) { lines.push('  '+before[i]); i++; j++; }
+    else if(j<after.length && (i===before.length || dp[i][j+1] >= dp[i+1][j])) { lines.push('+'+after[j++]); }
+    else { lines.push('-'+before[i++]); }
+    if(lines.length>1800) { lines.push('[diff сокращён: слишком много строк]'); break; }
+  }
+  return lines.join('\n');
+}
+
+async function readGithubChangeFiles() {
+  readGithubChangeFilesButton.disabled = true;
+  githubFileDraftStatus.textContent = 'Загружаю точные версии файлов…';
+  githubFileDrafts.replaceChildren();
+  githubDiffPacket.textContent = '';
+  githubDraftFiles = [];
+  try {
+    const repo = githubBranchRepo;
+    const branch = githubBaseBranch.value;
+    if(!repo || !branch) throw new Error('Сначала прочитай ветки репозитория.');
+    const paths = [...new Set(githubChangeFiles.value.split('\n').map(x=>x.trim()).filter(Boolean))];
+    if(!paths.length) throw new Error('Впиши пути файлов в поле выше.');
+    if(paths.length>5) throw new Error('За один раз можно загрузить не более пяти файлов.');
+    for(const path of paths) {
+      if(path.startsWith('/') || path.includes('..') || path.includes('\\') || path.length>180) throw new Error('Недопустимый путь: '+path);
+      const url='https://raw.githubusercontent.com/'+repo.split('/').map(encodeURIComponent).join('/')+'/'+branch.split('/').map(encodeURIComponent).join('/')+'/'+path.split('/').map(encodeURIComponent).join('/');
+      const response=await fetch(url);
+      if(!response.ok) throw new Error('Не удалось прочитать '+path+' (HTTP '+response.status+').');
+      const original=await response.text();
+      if(original.length>45000) throw new Error(path+' больше 45 КБ. Для безопасного черновика пока поддерживаются файлы до 45 КБ.');
+      const item={path,original,draft:original};
+      githubDraftFiles.push(item);
+      const card=document.createElement('section');
+      card.style.cssText='display:grid;gap:6px;border:1px solid #66533b;border-radius:10px;padding:10px';
+      const heading=document.createElement('strong'); heading.textContent=path;
+      const sourceLabel=document.createElement('label'); sourceLabel.className='memory-muted'; sourceLabel.textContent='Исходный текст · только чтение';
+      const source=document.createElement('textarea'); source.readOnly=true; source.rows=6; source.value=original; source.style.cssText='width:100%;padding:8px;background:#171310;color:#b6a995;border:1px solid #66533b;border-radius:8px;font:12px monospace';
+      const draftLabel=document.createElement('label'); draftLabel.className='memory-muted'; draftLabel.textContent='Черновик исправленного файла';
+      const draft=document.createElement('textarea'); draft.rows=8; draft.value=original; draft.style.cssText='width:100%;padding:8px;background:#221c18;color:var(--cream);border:1px solid #8b7048;border-radius:8px;font:12px monospace';
+      draft.addEventListener('input',()=>{item.draft=draft.value; item.approved=false; approval.checked=false;});
+      const approvalLabel=document.createElement('label'); approvalLabel.style.cssText='display:flex;gap:8px;align-items:flex-start;color:#b6a995;font-size:13px';
+      const approval=document.createElement('input'); approval.type='checkbox'; approval.style.cssText='width:auto;flex:none;margin-top:3px';
+      approval.addEventListener('change',()=>{item.approved=approval.checked;});
+      approvalLabel.append(approval,document.createTextNode('Я проверила этот черновик и подтверждаю его как точный вариант для отдельной ветки.'));
+      item.approved=false;
+      card.append(heading,sourceLabel,source,draftLabel,draft,approvalLabel);
+      githubFileDraftsContainerAppend(card);
+    }
+    githubFileDraftStatus.textContent='Загружено файлов: '+githubDraftFiles.length+'. Исходные версии получены из ветки '+branch+'. Проверь и отредактируй каждый черновик.';
+  } catch(error) {
+    githubFileDraftStatus.textContent=error?.message||'Не удалось загрузить файлы.';
+  } finally { readGithubChangeFilesButton.disabled=false; }
+}
+function githubFileDraftsContainerAppend(card) { githubFileDrafts.append(card); }
+
+function buildGithubDiffPacket() {
+  if(!githubDraftFiles.length) { githubFileDraftStatus.textContent='Сначала загрузи исходные файлы.'; return; }
+  const unapproved=githubDraftFiles.filter(item=>!item.approved);
+  const changed=githubDraftFiles.filter(item=>item.draft!==item.original);
+  if(!changed.length) { githubDiffPacket.textContent='Изменений нет: черновики совпадают с исходными файлами.'; return; }
+  if(unapproved.length) { githubDiffPacket.textContent='Нельзя считать пакет согласованным. Отметь отдельно каждый файл после проверки черновика. Неотмеченные: '+unapproved.map(x=>x.path).join(', '); return; }
+  githubDiffPacket.textContent=[
+    'ПРЕДВАРИТЕЛЬНЫЙ DIFF · НЕ ПРИМЕНЁН',
+    'Репозиторий: '+githubBranchRepo,
+    'Исходная ветка: '+githubBaseBranch.value,
+    'Файлов подтверждено: '+changed.length,
+    '',
+    ...changed.map(item=>makeGithubDiff(item.original,item.draft,item.path)),
+    '',
+    'Подтверждения относятся только к этим показанным черновикам. Перед записью нужно повторно получить файлы и сравнить SHA: если GitHub изменился, пакет требуется пересобрать. Запись, коммит и публикация этим действием не выполняются.'
+  ].join('\n\n');
+  githubFileDraftStatus.textContent='Показан diff для '+changed.length+' файлов. GitHub не изменён.';
+}
+readGithubChangeFilesButton.addEventListener('click',readGithubChangeFiles);
+buildGithubDiffPacketButton.addEventListener('click',buildGithubDiffPacket);
+
 
 const githubReviewJournal = document.getElementById('githubReviewJournal');
 let lastGithubPlan = '';
