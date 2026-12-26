@@ -40,6 +40,7 @@
     box-shadow: 0 0 50px rgba(196,165,116,0.4);
     position: relative;
     animation: float 6s ease-in-out infinite;
+    transition: filter 0.4s, transform 0.3s;
   }
   .avatar-wrap video, .avatar-wrap img {
     width: 100%;
@@ -47,8 +48,10 @@
     object-fit: cover;
   }
   .avatar-wrap.speaking { animation: speakPulse 0.4s ease-in-out infinite alternate; }
-  .avatar-wrap.happy { filter: brightness(1.08) saturate(1.1); }
-  .avatar-wrap.thinking { filter: hue-rotate(10deg); }
+  .avatar-wrap.happy { filter: brightness(1.1) saturate(1.15); }
+  .avatar-wrap.thinking { filter: hue-rotate(15deg) brightness(0.95); }
+  .avatar-wrap.listening { filter: brightness(1.05); box-shadow: 0 0 60px rgba(196,165,116,0.6); }
+  .avatar-wrap.surprised { transform: scale(1.03); }
   .status {
     margin-top: 16px;
     font-size: 14px;
@@ -85,6 +88,7 @@
     padding: 16px;
     gap: 10px;
     border-top: 1px solid #2a221c;
+    align-items: center;
   }
   input {
     flex: 1;
@@ -100,10 +104,23 @@
     background: var(--gold);
     color: #1a1612;
     border: none;
-    padding: 0 20px;
+    padding: 0 18px;
     border-radius: 12px;
     font-weight: 600;
     cursor: pointer;
+    height: 48px;
+  }
+  #mic {
+    background: #2c241c;
+    color: var(--gold);
+    border: 1px solid var(--gold);
+    width: 48px;
+    font-size: 18px;
+  }
+  #mic.listening {
+    background: var(--gold);
+    color: #1a1612;
+    animation: pulse 1s infinite;
   }
   @keyframes float {
     0%, 100% { transform: translateY(0); }
@@ -111,7 +128,11 @@
   }
   @keyframes speakPulse {
     from { transform: scale(1); }
-    to { transform: scale(1.02); }
+    to { transform: scale(1.025); }
+  }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.08); }
   }
 </style>
 </head>
@@ -119,7 +140,6 @@
 
 <div class="avatar-col">
   <div class="avatar-wrap" id="avatar">
-    <!-- Видеооверлей: положи katarina-avatar.mp4 в корень репозитория -->
     <video id="avatarVideo" autoplay loop muted playsinline>
       <source src="katarina-avatar.mp4" type="video/mp4">
       <img src="katarina-avatar.jpg" alt="Катарина">
@@ -131,7 +151,8 @@
 <div class="chat-col">
   <div class="messages" id="messages"></div>
   <div class="input-row">
-    <input id="input" placeholder="Напиши Катарине…" autocomplete="off">
+    <input id="input" placeholder="Напиши или скажи Катарине…" autocomplete="off">
+    <button id="mic" title="Голосовой ввод">🎤</button>
     <button id="send">Отправить</button>
   </div>
 </div>
@@ -142,16 +163,17 @@ const statusEl = document.getElementById('status');
 const messagesEl = document.getElementById('messages');
 const input = document.getElementById('input');
 const sendBtn = document.getElementById('send');
+const micBtn = document.getElementById('mic');
 
 let conversationMemory = [];
 let isSpeaking = false;
+let recognition = null;
 
-// === Настройки LLM (замени на свой ключ / endpoint) ===
+// === Настройки LLM ===
 const LLM_CONFIG = {
-  // Пример для OpenAI-compatible (OpenAI, Groq, локальный Ollama, LM Studio и т.д.)
-  endpoint: "https://api.openai.com/v1/chat/completions", // или http://localhost:11434/v1/chat/completions
-  apiKey: "", // вставь свой ключ сюда (или оставь пустым — будет fallback)
-  model: "gpt-4o-mini" // или "llama3", "mistral" и т.д.
+  endpoint: "https://api.openai.com/v1/chat/completions",
+  apiKey: "", // вставь свой ключ
+  model: "gpt-4o-mini"
 };
 
 function addMessage(text, who) {
@@ -227,11 +249,12 @@ function fallbackResponse(userText) {
   const lower = userText.toLowerCase();
   if (lower.includes('привет')) return "Привет! Я Катарина. Рада тебя видеть. Чем займёмся?";
   if (lower.includes('рисуй') || lower.includes('арт')) return "Опиши, что хочешь увидеть — и я помогу это воплотить.";
+  if (lower.includes('голос') || lower.includes('говори')) return "Да, я тебя слышу! Говори спокойно.";
   return "Интересно… Расскажи подробнее. Я здесь и слушаю.";
 }
 
-async function handleSend() {
-  const text = input.value.trim();
+async function handleSend(text) {
+  text = (text || input.value).trim();
   if (!text || isSpeaking) return;
   addMessage(text, 'user');
   input.value = '';
@@ -241,12 +264,52 @@ async function handleSend() {
   speak(reply);
 }
 
-sendBtn.addEventListener('click', handleSend);
+// Голосовой ввод
+function initVoice() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    micBtn.style.display = 'none';
+    return;
+  }
+  recognition = new SpeechRecognition();
+  recognition.lang = 'ru-RU';
+  recognition.interimResults = false;
+  recognition.continuous = false;
+
+  recognition.onstart = () => {
+    micBtn.classList.add('listening');
+    setEmotion('listening');
+    statusEl.textContent = 'Слушаю тебя…';
+  };
+  recognition.onresult = (e) => {
+    const text = e.results[0][0].transcript;
+    input.value = text;
+    setEmotion('surprised');
+    setTimeout(() => handleSend(text), 300);
+  };
+  recognition.onend = () => {
+    micBtn.classList.remove('listening');
+    if (!isSpeaking) setEmotion('');
+  };
+  recognition.onerror = () => {
+    micBtn.classList.remove('listening');
+    statusEl.textContent = 'Не расслышала…';
+  };
+}
+
+micBtn.addEventListener('click', () => {
+  if (!recognition) return;
+  try { recognition.start(); } catch(e) {}
+});
+
+sendBtn.addEventListener('click', () => handleSend());
 input.addEventListener('keydown', e => { if (e.key === 'Enter') handleSend(); });
+
+initVoice();
 
 // Приветствие
 setTimeout(() => {
-  const hello = "Привет! Я Катарина. Теперь с живым видео и настоящим интеллектом. Напиши мне.";
+  const hello = "Привет! Я Катарина. Теперь меня можно и писать, и говорить. Попробуй микрофон!";
   addMessage(hello, 'katarina');
   speak(hello);
 }, 600);
