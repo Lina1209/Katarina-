@@ -17,7 +17,8 @@ This is a feature-branch implementation record. It does not claim that Cloudflar
 - Main app inline JavaScript, memory module and Worker syntax were checked.
 - Worker routing tests passed in the local mock harness.
 - GitHub Actions Worker check passed on the initial branch commit; later Worker-only changes are queued for the same check.
-- Supabase migration 0049 has not been applied. Cross-device history cannot be considered live until the migration is reviewed and applied.
+- Connected Supabase project is active and healthy; migration 0048 (Katarina memory namespace) is recorded as applied.
+- Live schema still restricts `assistant_conversations.assistant_id` to `kati` and `pixel`; migration 0049 and its sync-settings table are not yet applied. Cross-device history cannot be considered live until migration 0049 is reviewed and applied.
 - The updated Worker has not been deployed to Cloudflare, so browser-to-Worker integration is not yet production-tested.
 
 ## Required release steps
