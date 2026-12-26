@@ -57,6 +57,11 @@
   .avatar-wrap.tilt video { animation: tilt 1.1s ease-in-out 1; }
   .avatar-wrap.excited video { animation: excited .65s ease-in-out 2; }
   .avatar-wrap.speaking video { animation: talking .42s ease-in-out infinite alternate; }
+  .avatar-wrap.speaking.nod video { animation: talking .42s ease-in-out infinite alternate, nod .8s ease-in-out; }
+  .avatar-wrap.speaking.tilt video { animation: talking .42s ease-in-out infinite alternate, tilt 1.1s ease-in-out; }
+  .avatar-wrap.speaking.excited video { animation: talking .42s ease-in-out infinite alternate, excited .65s ease-in-out; }
+  .avatar-wrap.syllable video { animation: syllable .14s ease-out; }
+  @keyframes syllable { 0%{transform:scale(1)} 55%{transform:scale(1.018) translateY(-1px)} 100%{transform:scale(1)} }
   .avatar-wrap.emotion-happy { filter: brightness(1.1) saturate(1.2); }
   .avatar-wrap.emotion-curious { filter: brightness(1.06) sepia(.12); }
   .avatar-wrap.emotion-sad { filter: saturate(.78) brightness(.94); }
@@ -212,6 +217,8 @@ let conversationMemory = [];
 let isSpeaking = false;
 let recognition = null;
 let gestureTimer = null;
+let idleTimer = null;
+let syllableTimer = null;
 
 // === Настройки LLM ===
 const LLM_CONFIG = {
@@ -242,6 +249,29 @@ function stopGestures() {
   if (gestureTimer) clearInterval(gestureTimer);
   gestureTimer = null;
 }
+function startIdleLife() {
+  if (idleTimer) clearTimeout(idleTimer);
+  const schedule = () => {
+    idleTimer = setTimeout(() => {
+      if (!isSpeaking && !recognition?.active) {
+        const moves = ['nod', 'tilt'];
+        gesture(moves[Math.floor(Math.random() * moves.length)]);
+      }
+      schedule();
+    }, 7000 + Math.random() * 6000);
+  };
+  schedule();
+}
+function speechMouthCue(utter) {
+  utter.onboundary = (event) => {
+    if (!isSpeaking || event.name === 'sentence') return;
+    avatar.classList.remove('syllable');
+    void avatar.offsetWidth;
+    avatar.classList.add('syllable');
+    if (syllableTimer) clearTimeout(syllableTimer);
+    syllableTimer = setTimeout(() => avatar.classList.remove('syllable'), 160);
+  };
+}
 
 function emotionForText(text) {
   const value = String(text || '').toLowerCase();
@@ -259,23 +289,25 @@ function speak(text, emotion = 'warm') {
   utter.lang = 'ru-RU';
   utter.rate = 0.95;
   utter.pitch = 1.05;
+  speechMouthCue(utter);
   utter.onstart = () => {
     isSpeaking = true;
     setEmotion('speaking emotion-' + emotion);
     stopGestures();
     gestureTimer = setInterval(() => {
-      const moves = emotion === 'happy' ? ['nod','excited','greeting'] : emotion === 'curious' ? ['tilt','nod'] : ['nod','tilt'];
+      const moves = emotion === 'happy' ? ['nod','excited'] : emotion === 'curious' ? ['tilt','nod'] : emotion === 'sad' ? ['tilt'] : ['nod','tilt'];
       gesture(moves[Math.floor(Math.random() * moves.length)]);
-      avatar.classList.add('speaking','happy');
-    }, 2400);
+      avatar.classList.add('speaking');
+    }, 3200);
     statusEl.textContent = 'Говорит…';
   };
-  utter.onerror = () => { isSpeaking = false; stopGestures(); setEmotion(''); statusEl.textContent = 'Готова'; };
+  utter.onerror = () => { isSpeaking = false; stopGestures(); setEmotion(''); statusEl.textContent = 'Готова'; startIdleLife(); };
   utter.onend = () => {
     isSpeaking = false;
     stopGestures();
     setEmotion('');
     statusEl.textContent = 'Слушаю…';
+    startIdleLife();
   };
   speechSynthesis.speak(utter);
 }
@@ -327,7 +359,11 @@ async function handleSend(text) {
   if (!text || isSpeaking) return;
   addMessage(text, 'user');
   input.value = '';
-  setEmotion('thinking');
+  const userEmotion = emotionForText(text);
+  setEmotion('thinking emotion-' + userEmotion);
+  if (userEmotion === 'happy') gesture('excited');
+  else if (userEmotion === 'curious') gesture('tilt');
+  else if (userEmotion === 'sad') gesture('nod');
 
   const reply = await callLLM(text);
   addMessage(reply, 'katarina');
@@ -378,6 +414,7 @@ sendBtn.addEventListener('click', () => handleSend());
 input.addEventListener('keydown', e => { if (e.key === 'Enter') handleSend(); });
 
 initVoice();
+startIdleLife();
 
 // Приветствие
 setTimeout(() => {
