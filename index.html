@@ -558,13 +558,13 @@ function extractMemoryCandidate(message) {
   if (!value || value.length > 1200) return '';
   const sensitive = /парол|токен|паспорт|банков|номер карты|адрес проживания|телефон|диагноз|болезн|лекарств|медицин|религи|политическ|сексуальн|ориентац/i;
   if (sensitive.test(value)) return '';
-  const explicit = value.match(/^запомни(?:,?\\s+что)?\\s*[:,-]?\\s*(.{3,300})$/i);
+  const explicit = value.match(/^запомни(?:,?\s+что)?\s*[:,-]?\s*(.{3,300})$/i);
   if (explicit) return explicit[1].trim().replace(/[.!?]+$/, '');
   const patterns = [
-    [/^меня зовут\\s+([^.!?]{2,80})[.!?]?$/i, 'Имя пользователя: '],
-    [/^я предпочитаю\\s+([^.!?]{2,220})[.!?]?$/i, 'Предпочтение пользователя: '],
-    [/^я люблю\\s+([^.!?]{2,180})[.!?]?$/i, 'Интерес пользователя: '],
-    [/^мой проект\\s+([^.!?]{2,180})[.!?]?$/i, 'Проект пользователя: ']
+    [/^меня зовут\s+([^.!?]{2,80})[.!?]?$/i, 'Имя пользователя: '],
+    [/^я предпочитаю\s+([^.!?]{2,220})[.!?]?$/i, 'Предпочтение пользователя: '],
+    [/^я люблю\s+([^.!?]{2,180})[.!?]?$/i, 'Интерес пользователя: '],
+    [/^мой проект\s+([^.!?]{2,180})[.!?]?$/i, 'Проект пользователя: ']
   ];
   for (const [pattern, prefix] of patterns) {
     const match = value.match(pattern);
@@ -580,7 +580,7 @@ function offerMemoryCandidate(message) {
   card.className = 'memory-suggestion';
   card.setAttribute('role', 'group');
   const label = document.createElement('div');
-  label.textContent = 'Похоже, это может пригодиться в будущих разговорах. Сохранить в локальную память?\\n' + candidate;
+  label.textContent = 'Похоже, это может пригодиться в будущих разговорах. Сохранить в локальную память?\n' + candidate;
   const actions = document.createElement('div');
   actions.className = 'memory-suggestion-actions';
   const save = document.createElement('button');
