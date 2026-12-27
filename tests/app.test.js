@@ -99,3 +99,18 @@ test('attachment model prompt uses real line breaks and memory save reports fail
   assert.match(html, /function saveLocalConversation\(\)\s*\{[\s\S]*?return true;[\s\S]*?return false;/);
   assert.match(html, /const saved = saveLocalConversation\(\);\s*if \(saved\) localMemoryStatus/);
 });
+
+
+test('scanned PDF attachments have a bounded local OCR fallback', () => {
+  const html = read('index.html');
+  assert.match(html, /out\.replace\(\/\\s\/g,''\)\.length>=40/);
+  assert.match(html, /Math\.min\(doc\.numPages,3\)/);
+  assert.match(html, /Tesseract\.recognize\(canvas,'rus\+eng'\)/);
+  assert.match(html, /canvas\.width=0;canvas\.height=0/);
+  assert.match(html, /Scanned PDF OCR failed/);
+});
+
+test('speech boundary callbacks ignore superseded utterances', () => {
+  const html = read('index.html');
+  assert.match(html, /activeUtterance !== utter \|\| !isSpeaking/);
+});
