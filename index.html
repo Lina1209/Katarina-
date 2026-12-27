@@ -585,7 +585,7 @@ function startIdleLife() {
 }
 function speechMouthCue(utter) {
   utter.onboundary = (event) => {
-    if (!isSpeaking || event.name === 'sentence') return;
+    if (activeUtterance !== utter || !isSpeaking || event.name === 'sentence') return;
     avatar.classList.remove('syllable');
     void avatar.offsetWidth;
     avatar.classList.add('syllable');
@@ -1482,7 +1482,29 @@ async function extractAttachmentText(item){
     pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     const doc=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;let out='';
     for(let p=1;p<=Math.min(doc.numPages,10);p++){const page=await doc.getPage(p),content=await page.getTextContent();out+='\n[Страница '+p+']\n'+content.items.map(x=>x.str).join(' ')+'\n';if(out.length>16000)break;}
-    return out||'В PDF не найден текстовый слой. Возможно, это скан.';
+    if(out.replace(/\s/g,'').length>=40)return out.slice(0,16000);
+    // Scanned PDFs have no text layer. OCR only the first three pages to limit
+    // browser memory and processing time; the original PDF is never uploaded.
+    try{
+      const Tesseract=await loadScriptOnce('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js','Tesseract');
+      let ocr='';
+      for(let p=1;p<=Math.min(doc.numPages,3);p++){
+        const page=await doc.getPage(p),viewport=page.getViewport({scale:1.5});
+        const canvas=document.createElement('canvas'),context=canvas.getContext('2d');
+        if(!context)throw new Error('Canvas недоступен');
+        canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+        await page.render({canvasContext:context,viewport}).promise;
+        const result=await Tesseract.recognize(canvas,'rus+eng');
+        const pageText=String(result.data?.text||'').trim();
+        if(pageText)ocr+='\n[OCR · страница '+p+']\n'+pageText+'\n';
+        canvas.width=0;canvas.height=0;
+        if(ocr.length>=12000)break;
+      }
+      return ocr.slice(0,12000)||'В PDF не найден текстовый слой, а OCR не распознал текст на первых страницах.';
+    }catch(error){
+      console.warn('Scanned PDF OCR failed:',error);
+      return 'В PDF не найден текстовый слой. Не удалось выполнить OCR: '+(error?.message||'ошибка распознавания')+'. Попробуй сохранить страницы как изображения.';
+    }
   }
   if(/\.docx$/i.test(name)||type.includes('wordprocessingml')){
     const mammoth=await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js','mammoth');
