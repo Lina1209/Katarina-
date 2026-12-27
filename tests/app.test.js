@@ -287,3 +287,19 @@ test('EPUB archive path resolver rejects single backslashes and malformed encodi
   assert.throws(() => resolve('', '%E0%A4%A'), error => error && error.name === 'URIError');
   assert.throws(() => resolve('', 'https://example.com/book.opf'), /Недопустимый путь/);
 });
+
+
+test('attachment readers reject oversized text and image inputs before decoding', () => {
+  const html = read('index.html');
+  const extract = html.slice(html.indexOf('async function extractAttachmentText(item)'), html.indexOf('async function prepareAttachments'));
+  assert.ok(extract.includes("file.size>10*1024*1024)return 'Текстовый файл больше 10 МБ"));
+  assert.ok(extract.includes("file.size>15*1024*1024)return 'Изображение больше 15 МБ"));
+  assert.ok(extract.indexOf("file.size>10*1024*1024") < extract.indexOf('let value=await file.text()'));
+  assert.ok(extract.indexOf("file.size>15*1024*1024") < extract.indexOf("Tesseract.recognize(file"));
+});
+
+test('PDF loading task is destroyed when its document promise rejects', () => {
+  const html = read('index.html');
+  const extract = html.slice(html.indexOf("const loadingTask=pdfjs.getDocument"), html.indexOf("if(/\\.(epub|pptx|odt)$/i.test(name))"));
+  assert.match(extract, /catch\(error\)\{try\{await loadingTask\.destroy\(\)\}/);
+});
