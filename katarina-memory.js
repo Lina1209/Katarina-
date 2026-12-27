@@ -16,6 +16,7 @@
   let session = null;
   let bundle = null;
   let busy = false;
+  let authSubscription = null;
 
   function say(message) {
     status.textContent = message;
@@ -48,10 +49,12 @@
       supabase = null;
       return false;
     }
-    supabase = window.supabase.createClient(config.supabaseUrl, config.publishableKey, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-    });
-    supabase.auth.onAuthStateChange((_event, nextSession) => {
+    try {
+      authSubscription?.unsubscribe?.();
+      supabase = window.supabase.createClient(config.supabaseUrl, config.publishableKey, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+      });
+      const subscription = supabase.auth.onAuthStateChange((_event, nextSession) => {
       session = nextSession;
       renderAuth();
       if (session) loadBundle();
@@ -59,8 +62,15 @@
         bundle = null;
         renderNotes();
       }
-    });
-    return true;
+      });
+      authSubscription = subscription?.data?.subscription || subscription?.subscription || null;
+      return true;
+    } catch (error) {
+      supabase = null;
+      authSubscription = null;
+      say("Не удалось создать подключение Supabase: " + error.message);
+      return false;
+    }
   }
 
   function saveConfig() {
@@ -73,7 +83,12 @@
       say("Проверь адреса API и Supabase (нужен HTTPS) и публичный ключ. Service-role key сюда не вводи.");
       return;
     }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    } catch (error) {
+      say("Не удалось сохранить настройки в браузере: " + error.message);
+      return;
+    }
     if (!connectClient()) {
       say("Не удалось подключить Supabase Auth. Проверь адрес и публичный ключ.");
       return;
@@ -84,14 +99,18 @@
 
   async function refreshSession() {
     if (!supabase) return;
-    const { data, error } = await supabase.auth.getSession();
-    if (error) {
+    try {
+      const { data, error } = await supabase.auth.getSession();
+      if (error) {
       say("Ошибка проверки входа: " + error.message);
       return;
     }
     session = data.session;
     renderAuth();
-    if (session) await loadBundle();
+      if (session) await loadBundle();
+    } catch (error) {
+      say("Не удалось проверить вход: " + error.message);
+    }
   }
 
   async function sendLoginLink() {
@@ -105,11 +124,15 @@
       return;
     }
     say("Отправляю безопасную ссылку для входа…");
-    const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: { emailRedirectTo: window.location.href.split("#")[0] }
-    });
-    say(error ? "Не удалось отправить ссылку: " + error.message : "Ссылка для входа отправлена на почту. Открой её на этом устройстве.");
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email,
+        options: { emailRedirectTo: window.location.href.split("#")[0] }
+      });
+      say(error ? "Не удалось отправить ссылку: " + error.message : "Ссылка для входа отправлена на почту. Открой её на этом устройстве.");
+    } catch (error) {
+      say("Не удалось отправить ссылку: " + error.message);
+    }
   }
 
   async function request(path, options = {}) {
@@ -226,15 +249,19 @@
 
   async function signOut() {
     if (!supabase) return;
-    const { error } = await supabase.auth.signOut();
-    if (error) say("Не удалось выйти: " + error.message);
-    else {
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) say("Не удалось выйти: " + error.message);
+      else {
       session = null;
       bundle = null;
       $("memoryConsent").checked = false;
       renderAuth();
       renderNotes();
-      say("Ты вышла. Память больше не доступна на этом устройстве до следующего входа.");
+        say("Ты вышла. Память больше не доступна на этом устройстве до следующего входа.");
+      }
+    } catch (error) {
+      say("Не удалось выйти: " + error.message);
     }
   }
 
