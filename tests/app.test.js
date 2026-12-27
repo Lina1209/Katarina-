@@ -368,3 +368,20 @@ test('memory candidates require explicit confirmation and skip sensitive details
   assert.match(html, /Не сохранять/);
   assert.match(html, /if \(originalText\) offerMemoryCandidate\(originalText\)/);
 });
+
+
+test('name memory extracts only the name from a sentence that also asks Katarina a question', () => {
+  const html = read('index.html');
+  const match = html.match(/function extractMemoryCandidate\(message\) \{[\s\S]*?\n\}\n\nfunction offerMemoryCandidate/);
+  assert.ok(match, 'expected the candidate extractor');
+  const declaration = match[0].replace(/\n\nfunction offerMemoryCandidate$/, '');
+  const context = {};
+  vm.runInNewContext(declaration.replace('function extractMemoryCandidate(message)', 'globalThis.extractMemoryCandidate = function(message)'), context);
+  const extract = context.extractMemoryCandidate;
+  assert.equal(extract('Меня зовут Людмила, как зовут тебя?'), 'Имя пользователя: Людмила');
+  assert.equal(extract('Меня зовут Людмила Как зовут тебя'), 'Имя пользователя: Людмила');
+  assert.equal(extract('Меня зовут Людмила , как зовут тебя?'), 'Имя пользователя: Людмила');
+  assert.match(html, /if \(\/\^имя пользователя:\/i\.test\(candidate\)\)/);
+  assert.match(html, /как\\s\+зовут\\s\+тебя/);
+  assert.match(html, /Меня зовут Катарина\. Очень приятно,/);
+});
