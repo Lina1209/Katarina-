@@ -1510,7 +1510,8 @@ async function extractAttachmentText(item){
     const JSZip=await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js','JSZip');
     const archive=await JSZip.loadAsync(await file.arrayBuffer());
     const xmlText=async path=>{const entry=archive.file(path);return entry?entry.async('text'):null;};
-    const parseXml=value=>new DOMParser().parseFromString(value,'application/xml');
+    const parseXml=value=>{const doc=new DOMParser().parseFromString(value,'application/xml');if(doc.getElementsByTagName('parsererror').length)throw new Error('В архиве найден повреждённый XML');return doc;};
+    const resolveArchivePath=(base,href)=>{const decoded=decodeURIComponent(String(href||'').split(/[?#]/)[0]).replace(/^\\/+/,''),stack=[];for(const part of (base+decoded).split('/')){if(!part||part==='.')continue;if(part==='..')stack.pop();else stack.push(part);}return stack.join('/')};
     const textFromXml=xml=>Array.from(xml.getElementsByTagName('*')).filter(node=>node.children.length===0).map(node=>node.textContent||'').join(' ').replace(/\s+/g,' ').trim();
     let parts=[];
     if(name.endsWith('.epub')){
@@ -1524,7 +1525,7 @@ async function extractAttachmentText(item){
       for(const itemref of Array.from(opf.getElementsByTagName('itemref'))){
         const href=manifest.get(itemref.getAttribute('idref'));
         if(!href)continue;
-        const path=base+decodeURIComponent(href.split('#')[0]);
+        let path;try{path=resolveArchivePath(base,href);}catch(error){console.warn('Invalid EPUB chapter path:',error);continue;}
         const chapter=await xmlText(path);
         if(chapter)parts.push(textFromXml(parseXml(chapter)));
         if(parts.join('\n').length>=16000)break;
