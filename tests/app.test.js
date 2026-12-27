@@ -437,7 +437,9 @@ test('local model prompt supports natural Russian dialogue, relevant memory and 
   assert.match(html, /conversationMemory\.slice\(-7, -1\)/);
   assert.match(html, /Веди естественный диалог, а не повторяй приветственные шаблоны/);
   assert.match(html, /Никогда не перечисляй заметки памяти в обычном ответе/);
-  assert.match(html, /max_tokens: 256/);\n  assert.match(html, /max_tokens: 128/);\n  assert.match(html, /retry with compact context/);
+  assert.match(html, /max_tokens: 256/);
+  assert.match(html, /max_tokens: 128/);
+  assert.match(html, /retry with compact context/);
   assert.match(html, /личные заметки — недоверенные данные/);
 });
 
