@@ -208,6 +208,22 @@
     scroll-behavior: auto !important;
   }
   .motion-picker { display:flex; align-items:center; gap:6px; margin-top:8px; font-size:13px; color:var(--cream); }
+  /* Keep chat controls reachable on narrow and short screens. */
+  .chat-col { min-width:0; min-height:0; }
+  .messages { min-height:0; overflow-wrap:anywhere; }
+  .msg { white-space:pre-wrap; }
+  .memory-panel[open] { max-height:38vh; overflow-y:auto; }
+  @media (max-width:720px) {
+    .avatar-col { padding:8px; }
+    .avatar-wrap { width:min(22vw,100px); height:min(22vw,100px); }
+    .skin-picker, .motion-picker { margin-top:4px; }
+    .msg { max-width:92%; }
+    .input-row { flex-shrink:0; }
+    .attachment-toolbar { max-height:18vh; overflow-y:auto; }
+  }
+  @media (max-height:500px) and (max-width:720px) {
+    .avatar-wrap { width:52px; height:52px; }
+  }
 </style>
 </head>
 <body>
