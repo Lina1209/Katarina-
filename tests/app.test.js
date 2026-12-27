@@ -317,30 +317,31 @@ test('oversized image attachments do not create preview object URLs', () => {
 });
 
  
+ 
 test('approved experience notes become context instead of replacing the assistant reply', () => {
   const html = read('index.html');
-  assert.match(html, /async function getLocalModelReply\\(userText, includeHistory = true, experienceNotes = \\[\\]\\)/);
+  assert.match(html, /async function getLocalModelReply\(userText, includeHistory = true, experienceNotes = \[\]\)/);
   assert.match(html, /Личные заметки пользователя/);
-  assert.match(html, /window\\.KATARINA_AUTH\\?\\.getContextNotes\\?\\.\\(userText\\)/);
-  assert.match(html, /return await getLocalModelReply\\(userText, true, notes\\)/);
+  assert.match(html, /window\.KATARINA_AUTH\?\.getContextNotes\?\.\(userText\)/);
+  assert.match(html, /return await getLocalModelReply\(userText, true, notes\)/);
   assert.match(html, /обычном бесплатном режиме я пока не могу полноценно рассуждать на их основе/);
-  assert.doesNotMatch(html, /if \\(notes\\.length\\) return 'Вот сохранённые тобой заметки/);
+  assert.doesNotMatch(html, /if \(notes\.length\) return 'Вот сохранённые тобой заметки/);
 });
 
 test('cloud memory exposes only consented Katarina notes to local chat context', () => {
   const source = read('katarina-memory.js');
-  assert.match(source, /function getContextNotes\\(query = ""\\)/);
-  assert.match(source, /bundle\\.enabled !== true/);
-  assert.match(source, /bundle\\?\\.assistant_id !== "katarina"/);
+  assert.match(source, /function getContextNotes\(query = ""\)/);
+  assert.match(source, /bundle\.enabled !== true/);
+  assert.match(source, /bundle\?\.assistant_id !== "katarina"/);
   assert.match(source, /getContextNotes,/);
 });
 
 test('avatar glow and accent color follow emotion states and respect reduced motion', () => {
   const html = read('index.html');
   assert.match(html, /--avatar-glow: 0 0 50px/);
-  assert.match(html, /border: 3px solid var\\(--avatar-color, var\\(--gold\\)\\)/);
+  assert.match(html, /border: 3px solid var\(--avatar-color, var\(--gold\)\)/);
   for (const emotion of ['happy','curious','sad','surprised','warm']) {
-    assert.match(html, new RegExp('\\\\.avatar-wrap\\\\.emotion-' + emotion + ' \\\\{[^}]*--avatar-glow'));
+    assert.match(html, new RegExp('\\.avatar-wrap\\.emotion-' + emotion + ' \\{[^}]*--avatar-glow'));
   }
   assert.match(html, /prefers-reduced-motion: reduce/);
 });
