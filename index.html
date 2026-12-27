@@ -192,6 +192,15 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration:0.01ms !important; animation-iteration-count:1 !important; }
   }
+
+  :root[data-skin="night"] { --bg:#111525; --panel:#1b2338; --gold:#a8c4ff; --cream:#e8efff; }
+  :root[data-skin="rose"] { --bg:#261820; --panel:#34212c; --gold:#f0abc7; --cream:#fff0f5; }
+  :root[data-skin="forest"] { --bg:#111e19; --panel:#1d3028; --gold:#b0d6a3; --cream:#eaf5e6; }
+  :root[data-skin]:not([data-skin="studio"]) .avatar-col { background:radial-gradient(circle at center, var(--panel), var(--bg) 75%); }
+  :root[data-skin]:not([data-skin="studio"]) .msg.katarina { background:var(--bg); }
+  :root[data-skin]:not([data-skin="studio"]) .msg.user { background:var(--bg); border:1px solid var(--gold); }
+  .skin-picker { display:flex; align-items:center; gap:8px; margin-top:12px; font-size:13px; color:var(--gold); }
+  .skin-picker select { background:var(--panel); color:var(--cream); border:1px solid var(--gold); border-radius:8px; padding:6px; }
 </style>
 </head>
 <body>
@@ -204,6 +213,14 @@
     <img id="avatarFallback" src="katarina-avatar.jpg" alt="Катарина" hidden>
   </div>
   <div class="status" id="status">Слушаю…</div>
+  <label class="skin-picker">Скин
+    <select id="skinSelect">
+      <option value="studio">Мастерская</option>
+      <option value="night">Ночное небо</option>
+      <option value="rose">Розовый кварц</option>
+      <option value="forest">Лес</option>
+    </select>
+  </label>
   <div class="status" style="font-size:12px;opacity:.8;margin-top:5px">Бесплатный гостевой режим · без почты и платных AI-запросов</div>
 </div>
 
@@ -1604,6 +1621,20 @@ micBtn.addEventListener('click', () => {
 sendBtn.addEventListener('click', () => handleSend());
 input.addEventListener('keydown', e => { if (e.key === 'Enter') handleSend(); });
 
+// Skin preference is independent of conversation memory.
+const skinSelect = document.getElementById('skinSelect');
+const availableSkins = ['studio','night','rose','forest'];
+function applySkin(value) {
+  const skin = availableSkins.includes(value) ? value : 'studio';
+  document.documentElement.dataset.skin = skin;
+  skinSelect.value = skin;
+}
+try { applySkin(localStorage.getItem('katarina-skin') || 'studio'); }
+catch { applySkin('studio'); }
+skinSelect.addEventListener('change', () => {
+  applySkin(skinSelect.value);
+  try { localStorage.setItem('katarina-skin', skinSelect.value); } catch {}
+});
 initVoice();
 startIdleLife();
 
