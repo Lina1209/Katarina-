@@ -50,8 +50,8 @@ test('Electron window keeps renderer isolation enabled', () => {
 
 test('attachment model prompt uses real line breaks and memory save reports failures', () => {
   const html = read('index.html');
-  assert.ok(html.includes(String.raw\`return 'ФАЙЛ: ' + file.name + '\\n' + content;\`));
-  assert.ok(html.includes(String.raw\`}).filter(Boolean).join('\\n\\n');\`));
-  assert.match(html, /function saveLocalConversation\\(\\)\\s*\\{[\\s\\S]*?return true;[\\s\\S]*?return false;/);
-  assert.match(html, /const saved = saveLocalConversation\\(\\);\\s*if \\(saved\\) localMemoryStatus/);
+  assert.ok(html.includes("return 'ФАЙЛ: ' + file.name + '\\n' + content;"));
+  assert.ok(html.includes("}).filter(Boolean).join('\\n\\n');"));
+  assert.match(html, /function saveLocalConversation\(\)\s*\{[\s\S]*?return true;[\s\S]*?return false;/);
+  assert.match(html, /const saved = saveLocalConversation\(\);\s*if \(saved\) localMemoryStatus/);
 });
