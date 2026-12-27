@@ -593,6 +593,12 @@ function offerMemoryCandidate(message) {
   save.addEventListener('click', () => {
     const notes = readExperience();
     const normalized = candidate.toLocaleLowerCase('ru-RU');
+    if (/^имя пользователя:/i.test(candidate)) {
+      // Исправленное имя заменяет прежнюю ошибочную запись этого типа.
+      for (let i = notes.length - 1; i >= 0; i -= 1) {
+        if (/^имя пользователя:/i.test(notes[i])) notes.splice(i, 1);
+      }
+    }
     if (!notes.some(note => note.toLocaleLowerCase('ru-RU') === normalized)) notes.push(candidate);
     try {
       localStorage.setItem(EXPERIENCE_KEY, JSON.stringify(notes.slice(-50)));
