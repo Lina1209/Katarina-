@@ -23,6 +23,17 @@ self.addEventListener('activate', event => {
   );
 });
 
+async function cacheSuccessfulResponse(request, response) {
+  if (!response || !response.ok) return;
+  try {
+    const cache = await caches.open(CACHE);
+    await cache.put(request, response.clone());
+  } catch (error) {
+    // A cache write failure must not turn a successful network response into an app failure.
+    console.warn('Katarina cache update failed:', error);
+  }
+}
+
 self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET' || !request.url.startsWith(base)) return;
@@ -31,11 +42,8 @@ self.addEventListener('fetch', event => {
   if (request.mode === 'navigate' || new URL(request.url).pathname.endsWith('/index.html')) {
     event.respondWith(
       fetch(request, { cache: 'no-store' })
-        .then(response => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE).then(cache => cache.put(request, copy));
-          }
+        .then(async response => {
+          await cacheSuccessfulResponse(request, response);
           return response;
         })
         .catch(() => caches.match(request).then(cached => cached || caches.match(new URL('index.html', base).href)))
@@ -45,11 +53,8 @@ self.addEventListener('fetch', event => {
 
   event.respondWith(
     fetch(request)
-      .then(response => {
-        if (response && response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE).then(cache => cache.put(request, copy));
-        }
+      .then(async response => {
+        await cacheSuccessfulResponse(request, response);
         return response;
       })
       .catch(() => caches.match(request))
