@@ -229,15 +229,17 @@ test('service worker falls back to cached content for server errors but not ordi
 
 test('ZIP attachment parsing rejects oversized and highly expanded archives before extraction', () => {
   const html = read('index.html');
+  const helper = html.slice(html.indexOf('async function validateZipAttachment(file)'), html.indexOf('async function extractAttachmentText(item)'));
   const zip = html.slice(html.indexOf("if(/\\.(epub|pptx|odt)$/i.test(name))"), html.indexOf("if(/\\.docx$/i.test(name)"));
-  assert.match(zip, /maxArchiveBytes=25\*1024\*1024/);
-  assert.match(zip, /file\.size>maxArchiveBytes/);
-  assert.match(zip, /maxEntries=500/);
-  assert.match(zip, /entries\.length>maxEntries/);
-  assert.match(zip, /entry\._data\?\.uncompressedSize/);
-  assert.match(zip, /maxEntryBytes=12\*1024\*1024/);
-  assert.match(zip, /maxExpandedBytes=60\*1024\*1024/);
-  assert.ok(zip.indexOf('expandedBytes>maxExpandedBytes') < zip.indexOf('const xmlText=async path'));
+  assert.match(helper, /maxArchiveBytes=25\*1024\*1024/);
+  assert.match(helper, /file\.size>maxArchiveBytes/);
+  assert.match(helper, /maxEntries=500/);
+  assert.match(helper, /entries\.length>maxEntries/);
+  assert.match(helper, /entry\._data\?\.uncompressedSize/);
+  assert.match(helper, /maxEntryBytes=12\*1024\*1024/);
+  assert.match(helper, /maxExpandedBytes=60\*1024\*1024/);
+  assert.ok(zip.includes('validateZipAttachment(file)'));
+  assert.ok(zip.indexOf('validateZipAttachment(file)') < zip.indexOf('const xmlText=async path'));
 });
 
 
