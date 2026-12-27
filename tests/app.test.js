@@ -132,6 +132,17 @@ test('speech boundary callbacks ignore superseded utterances', () => {
   assert.match(html, /activeUtterance !== utter \|\| !isSpeaking/);
 });
 
+test('local model stop invalidates in-flight loading and unloads a late engine', () => {
+  const html = read('index.html');
+  assert.match(html, /let localModelLoadId = 0;/);
+  assert.match(html, /let localModelLoading = false;/);
+  assert.match(html, /const loadId = \+\+localModelLoadId;/);
+  assert.match(html, /if \(loadId !== localModelLoadId\) \{[\s\S]*?await engine\.unload\(\)/);
+  const stop = html.slice(html.indexOf("stopLocalModelButton.addEventListener('click'"));
+  assert.ok(stop.indexOf('localModelLoadId += 1;') < stop.indexOf('localModelEngine.unload()'));
+  assert.match(stop, /Остановка запрошена[\s\S]*?после её завершения/);
+});
+
 
 test('EPUB, PPTX and ODT attachments use bounded local ZIP text extraction', () => {
   const html = read('index.html');
