@@ -324,7 +324,8 @@ test('approved experience notes become context instead of replacing the assistan
   assert.match(html, /Личные заметки пользователя/);
   assert.match(html, /window\.KATARINA_AUTH\?\.getContextNotes\?\.\(userText\)/);
   assert.match(html, /return await getLocalModelReply\(userText, true, notes\)/);
-  assert.match(html, /обычном бесплатном режиме я пока не могу полноценно рассуждать на их основе/);
+  assert.match(html, /Feed only a small, relevant, user-approved memory summary/);
+  assert.doesNotMatch(html, /обычном бесплатном режиме я пока не могу полноценно рассуждать на их основе/);
   assert.doesNotMatch(html, /if \(notes\.length\) return 'Вот сохранённые тобой заметки/);
 });
 
@@ -384,4 +385,25 @@ test('name memory extracts only the name from a sentence that also asks Katarina
   assert.match(html, /if \(\/\^имя пользователя:\/i\.test\(candidate\)\)/);
   assert.match(html, /как\\s\+зовут\\s\+тебя/);
   assert.match(html, /Меня зовут Катарина\. Очень приятно,/);
+});
+
+
+test('Russian speech has a direct user-gesture test button and Android voice fallback', () => {
+  const html = read('index.html');
+  assert.match(html, /id="voiceTest"/);
+  assert.match(html, /voiceTestBtn\.addEventListener\('click'/);
+  assert.match(html, /utter\.lang = 'ru-RU'/);
+  assert.match(html, /chooseRussianVoice\(\)/);
+  assert.match(html, /speech\.resume\(\)/);
+  assert.match(html, /Голос включён|Привет! Меня хорошо слышно/);
+  assert.match(html, /Браузер заблокировал голос/);
+  assert.match(html, /Start immediately from the user's interaction/);
+});
+
+test('free guest chat uses approved remembered name naturally without appending a memory disclaimer', () => {
+  const html = read('index.html');
+  assert.match(html, /Привет, ' \+ rememberedName/);
+  assert.match(html, /Очень приятно, ' \+ match\[1\]/);
+  assert.match(html, /Спасибо, что спросила!/);
+  assert.match(html, /const reply = freeLocalReply\(userText\);\s*return reply;/);
 });
