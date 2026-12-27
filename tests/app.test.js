@@ -74,6 +74,13 @@ test('speech synthesis ignores stale utterance callbacks after replacement', () 
   assert.match(html, /typeof SpeechSynthesisUtterance === 'undefined'/);
 });
 
+test('sending a message invalidates the previous speech utterance before canceling it', () => {
+  const html = read('index.html');
+  const send = html.slice(html.indexOf('async function handleSend(text)'));
+  assert.ok(send.indexOf('activeUtterance = null;') < send.indexOf('window.speechSynthesis.cancel();'));
+  assert.match(send, /avatar\.classList\.remove\('speaking', 'syllable'\)/);
+});
+
 test('local conversation restore and clear handle unavailable browser storage safely', () => {
   const html = read('index.html');
   const restore = html.match(/function restoreLocalConversation\(\)\s*\{([\s\S]*?)\n\}/);
