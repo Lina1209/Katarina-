@@ -345,7 +345,7 @@ test('avatar glow and accent color follow emotion states and respect reduced mot
   }
   assert.match(html, /prefers-reduced-motion: reduce/);
   assert.match(html, /@keyframes avatarBreath/);
-  assert.match(html, /animation: avatarBreath 5\\.2s ease-in-out infinite/);
+  assert.match(html, /animation: avatarBreath 5\.2s ease-in-out infinite/);
   assert.match(html, /box-shadow:0 0 72px color-mix/);
 });
 
