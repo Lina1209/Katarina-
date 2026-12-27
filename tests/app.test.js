@@ -48,6 +48,16 @@ test('Electron window keeps renderer isolation enabled', () => {
   assert.doesNotThrow(() => new vm.Script(source, { filename: 'electron-main.js' }));
 });
 
+test('voice input reports microphone errors and guards duplicate starts', () => {
+  const html = read('index.html');
+  assert.match(html, /let voiceStartPending = false;/);
+  assert.match(html, /voiceStartPending \|\| micBtn\.classList\.contains\('listening'\)/);
+  assert.match(html, /'not-allowed': 'Нет доступа к микрофону/);
+  assert.match(html, /'no-speech': 'Не услышала речь/);
+  assert.match(html, /recognition\.onresult = \(event\) => \{/);
+  assert.match(html, /const transcript = result && result\[0\] && result\[0\]\.transcript;/);
+});
+
 test('local conversation restore and clear handle unavailable browser storage safely', () => {
   const html = read('index.html');
   const restore = html.match(/function restoreLocalConversation\(\)\s*\{([\s\S]*?)\n\}/);
