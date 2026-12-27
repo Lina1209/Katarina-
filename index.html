@@ -1689,10 +1689,18 @@ async function handleSend(text) {
   const originalText=text;
   const attachmentsToSend=pendingAttachments.slice();
   if(originalText)input.value='';
+  let userMessageRecorded=false;
   try {
-  let attached=[];
-  if(attachmentsToSend.length){sendBtn.textContent='Читаю вложения…';attached=await prepareAttachments(attachmentsToSend);removePreparedAttachments(attachmentsToSend);}
+  // Record the user's text before slow attachment parsing so an unexpected tab close
+  // cannot silently lose the message when local conversation memory is enabled.
   addMessage(originalText || 'Посмотри, пожалуйста, прикреплённые материалы.', 'user');
+  userMessageRecorded=true;
+  if(attachmentsToSend.length){
+    addMessage('📎 Отправлены на обработку: '+attachmentsToSend.map(item=>item.file?.name || item.name || 'вложение').join(', ')+'. Сами файлы не сохраняются в истории беседы.','user');
+    sendBtn.textContent='Читаю вложения…';
+  }
+  let attached=[];
+  if(attachmentsToSend.length){attached=await prepareAttachments(attachmentsToSend);removePreparedAttachments(attachmentsToSend);}
   if(attached.length){const note=attached.map(item=>'📎 '+item.name+'\n'+item.text.slice(0,700)).join('\n\n');addMessage(note,'user');}
   text=(originalText?originalText+'\n\n':'')+attached.map(item=>'Файл: '+item.name+'\n'+item.text).join('\n\n');
   const userEmotion = emotionForText(originalText);
@@ -1751,7 +1759,7 @@ async function handleSend(text) {
     speak(reply, emotion);
   } catch (error) {
     console.warn('Katarina message processing failed:', error);
-    if(originalText && !input.value)input.value=originalText;
+    if(originalText && !userMessageRecorded && !input.value)input.value=originalText;
     addMessage('Не удалось обработать сообщение. Попробуй отправить его ещё раз.', 'katarina');
   } finally {
     isSending = false;
