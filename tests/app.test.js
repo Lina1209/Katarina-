@@ -141,7 +141,7 @@ test('attachment processing snapshots the queue and preserves files added mid-se
   const send = html.slice(html.indexOf('async function handleSend'), html.indexOf('// Голосовой ввод'));
   assert.ok(send.indexOf('const attachmentsToSend=pendingAttachments.slice()') < send.indexOf('await prepareAttachments(attachmentsToSend)'));
   assert.match(send, /if\(originalText\)input\.value=''/);
-  assert.match(send, /if\(originalText && !input\.value\)input\.value=originalText/);
+  assert.match(send, /if\(originalText && !userMessageRecorded && !input\.value\)input\.value=originalText/);
 });
 
 test('audio duration is checked before full decode and unsupported formats are explicit', () => {
