@@ -43,6 +43,10 @@ self.addEventListener('fetch', event => {
     event.respondWith(
       fetch(request, { cache: 'no-store' })
         .then(async response => {
+          if (response.status >= 500) {
+            const cached = await caches.match(request) || await caches.match(new URL('index.html', base).href);
+            if (cached) return cached;
+          }
           await cacheSuccessfulResponse(request, response);
           return response;
         })
@@ -54,6 +58,10 @@ self.addEventListener('fetch', event => {
   event.respondWith(
     fetch(request)
       .then(async response => {
+        if (response.status >= 500) {
+          const cached = await caches.match(request);
+          if (cached) return cached;
+        }
         await cacheSuccessfulResponse(request, response);
         return response;
       })
