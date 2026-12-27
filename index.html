@@ -1506,6 +1506,39 @@ async function extractAttachmentText(item){
       return 'В PDF не найден текстовый слой. Не удалось выполнить OCR: '+(error?.message||'ошибка распознавания')+'. Попробуй сохранить страницы как изображения.';
     }
   }
+  if(/\.(epub|pptx|odt)$/i.test(name)){
+    const JSZip=await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js','JSZip');
+    const archive=await JSZip.loadAsync(await file.arrayBuffer());
+    const xmlText=async path=>{const entry=archive.file(path);return entry?entry.async('text'):null;};
+    const parseXml=value=>new DOMParser().parseFromString(value,'application/xml');
+    const textFromXml=xml=>Array.from(xml.getElementsByTagName('*')).filter(node=>node.children.length===0).map(node=>node.textContent||'').join(' ').replace(/\s+/g,' ').trim();
+    let parts=[];
+    if(name.endsWith('.epub')){
+      const container=await xmlText('META-INF/container.xml');
+      const rootfile=container&&parseXml(container).getElementsByTagName('rootfile')[0]?.getAttribute('full-path');
+      if(!rootfile)throw new Error('В EPUB не найден файл package.opf');
+      const opfText=await xmlText(rootfile);
+      if(!opfText)throw new Error('Не удалось прочитать package.opf');
+      const opf=parseXml(opfText),base=rootfile.includes('/')?rootfile.slice(0,rootfile.lastIndexOf('/')+1):'';
+      const manifest=new Map(Array.from(opf.getElementsByTagName('item')).map(item=>[item.getAttribute('id'),item.getAttribute('href')]));
+      for(const itemref of Array.from(opf.getElementsByTagName('itemref'))){
+        const href=manifest.get(itemref.getAttribute('idref'));
+        if(!href)continue;
+        const path=base+decodeURIComponent(href.split('#')[0]);
+        const chapter=await xmlText(path);
+        if(chapter)parts.push(textFromXml(parseXml(chapter)));
+        if(parts.join('\n').length>=16000)break;
+      }
+    }else if(name.endsWith('.pptx')){
+      const slides=Object.keys(archive.files).filter(path=>/^ppt\/slides\/slide\d+\.xml$/i.test(path)).sort((a,b)=>Number(a.match(/slide(\d+)/i)[1])-Number(b.match(/slide(\d+)/i)[1]));
+      for(const path of slides.slice(0,30)){const xml=await xmlText(path);if(xml)parts.push(textFromXml(parseXml(xml)));if(parts.join('\n').length>=16000)break;}
+    }else{
+      const xml=await xmlText('content.xml');
+      if(xml)parts.push(textFromXml(parseXml(xml)));
+    }
+    const extracted=parts.filter(Boolean).join('\n\n').slice(0,16000);
+    return extracted||'В файле не найден извлекаемый текст.';
+  }
   if(/\.docx$/i.test(name)||type.includes('wordprocessingml')){
     const mammoth=await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js','mammoth');
     const result=await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});return String(result.value||'').slice(0,16000);
