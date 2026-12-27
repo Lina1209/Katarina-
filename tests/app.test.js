@@ -353,7 +353,7 @@ test('memory candidates require explicit confirmation and skip sensitive details
   assert.ok(match, 'expected the candidate extractor');
   const declaration = match[0].replace(/\n\nfunction offerMemoryCandidate$/, '');
   const context = {};
-  vm.runInNewContext(declaration + '\\nglobalThis.extractMemoryCandidate = extractMemoryCandidate;', context);
+  vm.runInNewContext(declaration.replace('function extractMemoryCandidate(message)', 'globalThis.extractMemoryCandidate = function(message)'), context);
   const extract = context.extractMemoryCandidate;
   assert.equal(extract('Меня зовут Людмила'), 'Имя пользователя: Людмила');
   assert.equal(extract('Я предпочитаю краткие ответы'), 'Предпочтение пользователя: краткие ответы');
