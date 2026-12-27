@@ -436,7 +436,7 @@ test('local model prompt supports natural Russian dialogue, relevant memory and 
   const html = read('index.html');
   assert.match(html, /conversationMemory\.slice\(-7, -1\)/);
   assert.match(html, /Веди естественный диалог, а не повторяй приветственные шаблоны/);
-  assert.match(html, /Никогда не перечисляй заметки памяти в обычном ответе/);
+  assert.match(html, /Никогда не перечисляй заметки памяти без прямого вопроса/);
   assert.match(html, /max_tokens: 256/);
   assert.match(html, /max_tokens: 128/);
   assert.match(html, /retry with compact context/);
@@ -452,7 +452,7 @@ test('legacy malformed user-name notes are normalized before being used as conte
 });
 
 test('service worker cache is refreshed for local model and memory changes', () => {
-  assert.match(read('sw.js'), /katarina-v36/);
+  assert.match(read('sw.js'), /katarina-v37/);
 });
 
 
