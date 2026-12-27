@@ -409,10 +409,10 @@ function saveLocalConversation() {
 }
 
 function restoreLocalConversation() {
-  const enabled = localStorage.getItem(LOCAL_MEMORY_OPT_IN_KEY) === 'true';
-  localMemoryToggle.checked = enabled;
-  if (!enabled) return false;
   try {
+    const enabled = localStorage.getItem(LOCAL_MEMORY_OPT_IN_KEY) === 'true';
+    localMemoryToggle.checked = enabled;
+    if (!enabled) return false;
     const saved = JSON.parse(localStorage.getItem(LOCAL_MEMORY_KEY) || '[]');
     if (!Array.isArray(saved)) return false;
     conversationMemory = saved.filter(item =>
@@ -455,15 +455,21 @@ localMemoryToggle.addEventListener('change', () => {
 });
 
 clearLocalMemoryButton.addEventListener('click', () => {
-  localStorage.removeItem(LOCAL_MEMORY_KEY);
+  // Clear the in-memory copy and visible transcript even if browser storage is unavailable.
   conversationMemory = [];
   messagesEl.replaceChildren();
-  localMemoryStatus.textContent = 'Локальная память очищена';
   const hello = 'Привет! Я Катарина. Рада нашей встрече! Можешь поговорить со мной.';
   const greeting = document.createElement('div');
   greeting.className = 'msg katarina';
   greeting.textContent = hello;
   messagesEl.appendChild(greeting);
+  try {
+    localStorage.removeItem(LOCAL_MEMORY_KEY);
+    localMemoryStatus.textContent = 'Локальная память очищена';
+  } catch (error) {
+    localMemoryStatus.textContent = 'История очищена на экране, но браузер не позволил удалить сохранённую копию';
+    console.warn('Katarina local memory clear failed:', error);
+  }
   speak(hello, 'warm');
 });
 
