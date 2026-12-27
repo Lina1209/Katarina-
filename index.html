@@ -1564,9 +1564,11 @@ async function handleSend(text) {
 
   // Не теряем сообщение, если приветствие или предыдущий ответ ещё звучит.
   if (isSpeaking && window.speechSynthesis) {
+    activeUtterance = null;
     window.speechSynthesis.cancel();
     isSpeaking = false;
     stopGestures();
+    avatar.classList.remove('speaking', 'syllable');
   }
 
   isSending = true;
