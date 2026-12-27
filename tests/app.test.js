@@ -58,6 +58,22 @@ test('voice input reports microphone errors and guards duplicate starts', () => 
   assert.match(html, /const transcript = result && result\[0\] && result\[0\]\.transcript;/);
 });
 
+test('attachments are deduplicated by File identity, not name and size', () => {
+  const html = read('index.html');
+  assert.match(html, /pendingAttachments\.some\(x=>x\.file===file\)/);
+  assert.doesNotMatch(html, /x\.file\.name===file\.name\s*&&\s*x\.file\.size===file\.size/);
+});
+
+test('speech synthesis ignores stale utterance callbacks after replacement', () => {
+  const html = read('index.html');
+  assert.match(html, /let activeUtterance = null;/);
+  assert.match(html, /const isCurrent = \(\) => activeUtterance === utter;/);
+  assert.match(html, /if \(!isCurrent\(\)\) return;/);
+  assert.match(html, /speech\.cancel\(\);/);
+  assert.match(html, /finish\('Не удалось озвучить ответ\.'\)/);
+  assert.match(html, /typeof SpeechSynthesisUtterance === 'undefined'/);
+});
+
 test('local conversation restore and clear handle unavailable browser storage safely', () => {
   const html = read('index.html');
   const restore = html.match(/function restoreLocalConversation\(\)\s*\{([\s\S]*?)\n\}/);
