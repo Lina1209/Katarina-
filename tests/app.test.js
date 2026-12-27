@@ -264,7 +264,7 @@ test('EPUB chapter paths cannot escape the archive root or use external URLs', (
   const html = read('index.html');
   const extract = html.slice(html.indexOf('async function extractAttachmentText(item)'), html.indexOf('async function prepareAttachments'));
   assert.match(extract, /decoded\.startsWith\('\/'\)/);
-  assert.match(extract, /decoded\.includes\('\\'\)/);
+  assert.ok(extract.includes("decoded.includes('\\\\')"));
   assert.match(extract, /\^\[a-z\]\[a-z0-9\+\.\-\]\*:/);
   assert.match(extract, /if\(!stack\.length\)throw new Error\('Путь EPUB выходит за пределы архива'\)/);
   assert.ok(extract.includes("resolveArchivePath('',rootfileRaw)"));
