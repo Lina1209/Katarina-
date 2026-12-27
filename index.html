@@ -328,7 +328,7 @@
         <input id="useLocalModel" type="checkbox" style="width:auto;flex:none" disabled>
         Использовать модель для ответов
       </label>
-      <div id="localModelStatus" class="memory-muted" role="status" aria-live="polite">Не загружена · обычный бесплатный режим работает как прежде</div>
+      <div id="localModelStatus" class="memory-muted" role="status" aria-live="polite">Модель не загружена · для полноценного диалога сначала запусти локальный интеллект</div>
       <div style="border-top:1px solid #3a322c;padding-top:10px;display:grid;gap:8px">
         <strong style="color:var(--gold)">Чтение открытого GitHub-проекта</strong>
         <p class="memory-muted">Только чтение публичных репозиториев. Катарина просмотрит структуру и несколько исходных файлов, затем попросит локальную модель провести предварительный разбор. Ничего не изменяет и не запускает.</p>
@@ -815,7 +815,7 @@ const useLocalModelToggle = document.getElementById('useLocalModel');
 
 async function checkLocalModelSupport() {
   if (!navigator.gpu) {
-    localModelStatus.textContent = 'WebGPU не обнаружен. На этом браузере локальная модель недоступна; бесплатный обычный чат продолжит работать.';
+    localModelStatus.textContent = 'WebGPU не обнаружен. На этом браузере локальная языковая модель пока недоступна; проверь другой браузер или устройство. Я не буду подменять её шаблонами.';
     return false;
   }
   try {
@@ -825,7 +825,7 @@ async function checkLocalModelSupport() {
     return true;
   } catch (error) {
     console.warn('Katarina WebGPU check failed:', error);
-    localModelStatus.textContent = 'Браузер сообщил о WebGPU, но графический адаптер недоступен. Обычный чат продолжит работать.';
+    localModelStatus.textContent = 'Браузер сообщил о WebGPU, но графический адаптер недоступен. Локальную модель запустить не удалось; платный сервер не используется.';
     return false;
   }
 }
@@ -1329,8 +1329,8 @@ stopLocalModelButton.addEventListener('click', async () => {
 });
 useLocalModelToggle.addEventListener('change', () => {
   localModelStatus.textContent = useLocalModelToggle.checked
-    ? 'Локальная модель будет отвечать на новые обычные сообщения.'
-    : 'Модель загружена, но выключена. Работает обычный бесплатный режим.';
+    ? 'Локальная модель будет отвечать на новые сообщения.'
+    : 'Модель загружена, но выключена. Для умного диалога включи её снова.';
 });
 
 // Бесплатный локальный режим: сообщения не отправляются на платные AI-сервера.
