@@ -132,6 +132,18 @@ test('speech boundary callbacks ignore superseded utterances', () => {
   assert.match(html, /activeUtterance !== utter \|\| !isSpeaking/);
 });
 
+test('attachment processing snapshots the queue and preserves files added mid-send', () => {
+  const html = read('index.html');
+  const prepare = html.slice(html.indexOf('async function prepareAttachments'), html.indexOf('function analyzeAttachmentContents'));
+  assert.match(prepare, /items=pendingAttachments\.slice\(\)/);
+  assert.match(prepare, /function removePreparedAttachments\(items\)/);
+  assert.match(prepare, /if\(!prepared\.has\(item\)\)return true/);
+  const send = html.slice(html.indexOf('async function handleSend'), html.indexOf('// Голосовой ввод'));
+  assert.ok(send.indexOf('const attachmentsToSend=pendingAttachments.slice()') < send.indexOf('await prepareAttachments(attachmentsToSend)'));
+  assert.match(send, /if\(originalText\)input\.value=''/);
+  assert.match(send, /if\(originalText && !input\.value\)input\.value=originalText/);
+});
+
 test('audio duration is checked before full decode and unsupported formats are explicit', () => {
   const html = read('index.html');
   const audio = html.slice(html.indexOf('async function transcribeAttachment'), html.indexOf('let localCaptioner'));
