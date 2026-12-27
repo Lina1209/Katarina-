@@ -809,6 +809,7 @@ let localModelEngine = null;
 let localModelModulePromise = null;
 let localModelLoadId = 0;
 let localModelLoading = false;
+let loadedLocalModelId = null;
 const localModelStatus = document.getElementById('localModelStatus');
 const loadLocalModelButton = document.getElementById('loadLocalModel');
 const checkLocalModelButton = document.getElementById('checkLocalModel');
@@ -836,7 +837,7 @@ async function loadLocalModel() {
   if (localModelEngine) {
     localModelStatus.textContent = 'Модель уже загружена и готова.';
     useLocalModelToggle.disabled = false;
-    localModelChoice.disabled = true;
+    localModelChoice.disabled = false;
     return;
   }
   if (localModelLoading) {
@@ -870,20 +871,22 @@ async function loadLocalModel() {
       return;
     }
     localModelEngine = engine;
+    loadedLocalModelId = modelId;
     useLocalModelToggle.disabled = false;
     useLocalModelToggle.checked = true;
     localModelStatus.textContent = 'Модель ' + modelId + ' готова. Ответы теперь генерируются на этом устройстве.';
   } catch (error) {
     if (loadId !== localModelLoadId) return;
     localModelEngine = null;
+    loadedLocalModelId = null;
     console.warn('Katarina local model load failed:', error);
     localModelStatus.textContent = 'Не удалось запустить модель: ' + (error?.message || 'неизвестная ошибка') + '. Файлы могли скачаться, но графический движок не смог скомпилировать вычислительный шейдер. Попробуй вариант q4f32 без shader-f16; повторное скачивание того же варианта обычно не устраняет такую ошибку.';
   } finally {
     localModelLoading = false;
     loadLocalModelButton.disabled = false;
     checkLocalModelButton.disabled = false;
-    localModelChoice.disabled = Boolean(localModelEngine);
-    stopLocalModelButton.disabled = !localModelEngine;
+    localModelChoice.disabled = localModelLoading;
+    stopLocalModelButton.disabled = !localModelEngine && !localModelLoading;
   }
 }
 
@@ -1329,6 +1332,50 @@ createGithubFixPlanButton.addEventListener('click', createGithubFixPlan);
 
 inspectGithubRepoButton.addEventListener('click', inspectPublicGithubRepo);
 
+localModelChoice.addEventListener('change', async () => {
+  const nextModelId = localModelChoice.value;
+  if (localModelLoading) {
+    localModelStatus.textContent = 'Дождись завершения текущей загрузки, затем выбери другую модель.';
+    return;
+  }
+  if (!localModelEngine) {
+    localModelStatus.textContent = 'Выбрана модель ' + nextModelId + '. Нажми «Загрузить модель», чтобы запустить её.';
+    return;
+  }
+  if (nextModelId === loadedLocalModelId) return;
+
+  const previousEngine = localModelEngine;
+  const previousModelId = loadedLocalModelId;
+  localModelChoice.disabled = true;
+  loadLocalModelButton.disabled = true;
+  checkLocalModelButton.disabled = true;
+  stopLocalModelButton.disabled = true;
+  useLocalModelToggle.checked = false;
+  useLocalModelToggle.disabled = true;
+  localModelStatus.textContent = 'Останавливаю ' + previousModelId + ' и освобождаю видеопамять перед запуском новой модели…';
+  try {
+    await previousEngine.unload();
+    localModelEngine = null;
+    loadedLocalModelId = null;
+    localModelStatus.textContent = 'Старая модель остановлена. Запускаю выбранную модель…';
+    localModelChoice.disabled = false;
+    await loadLocalModel();
+  } catch (error) {
+    localModelEngine = previousEngine;
+    loadedLocalModelId = previousModelId;
+    useLocalModelToggle.disabled = false;
+    useLocalModelToggle.checked = true;
+    localModelStatus.textContent = 'Не удалось переключить модель: ' + (error?.message || 'ошибка остановки').toString() + '. Предыдущая модель сохранена.';
+  } finally {
+    if (!localModelLoading) {
+      localModelChoice.disabled = false;
+      loadLocalModelButton.disabled = false;
+      checkLocalModelButton.disabled = false;
+      stopLocalModelButton.disabled = !localModelEngine;
+    }
+  }
+});
+
 checkLocalModelButton.addEventListener('click', checkLocalModelSupport);
 loadLocalModelButton.addEventListener('click', loadLocalModel);
 stopLocalModelButton.addEventListener('click', async () => {
@@ -1339,6 +1386,7 @@ stopLocalModelButton.addEventListener('click', async () => {
     if (localModelEngine) {
       await localModelEngine.unload();
       localModelEngine = null;
+      loadedLocalModelId = null;
       localModelStatus.textContent = 'Модель остановлена, ресурсы графического процессора освобождены. Для нового запуска нажми «Загрузить модель».';
     } else if (localModelLoading) {
       localModelStatus.textContent = 'Остановка запрошена. Текущую загрузку браузер не может прервать; модель будет выгружена сразу после её завершения.';
@@ -1351,7 +1399,7 @@ stopLocalModelButton.addEventListener('click', async () => {
   } finally {
     if (!localModelLoading) {
       stopLocalModelButton.disabled = !localModelEngine;
-      localModelChoice.disabled = Boolean(localModelEngine);
+      localModelChoice.disabled = localModelLoading;
     }
   }
 });
