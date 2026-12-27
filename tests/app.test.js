@@ -41,6 +41,17 @@ test('service worker and memory module JavaScript parse', () => {
   assert.doesNotThrow(() => new vm.Script(read('katarina-memory.js'), { filename: 'katarina-memory.js' }));
 });
 
+test('cloud memory ignores stale responses after account changes and reconnects', () => {
+  const source = read('katarina-memory.js');
+  assert.match(source, /let bundleRequestId = 0;/);
+  assert.match(source, /bundleRequestId \+= 1;\s*busy = false;\s*session = nextSession;\s*bundle = null;/);
+  assert.match(source, /async function request\(path, options = \{\}, accessToken = session\?\.access_token\)/);
+  assert.match(source, /const token = session\.access_token;\s*const requestId = \+\+bundleRequestId;/);
+  assert.match(source, /requestId !== bundleRequestId \|\| session\?\.access_token !== token/);
+  assert.match(source, /if \(requestId === bundleRequestId\) \{\s*busy = false;/);
+  assert.match(source, /authSubscription\?\.unsubscribe\?\.\(\);[\s\S]*?session = null;\s*bundle = null;/);
+});
+
 test('Electron window keeps renderer isolation enabled', () => {
   const source = read('electron-main.js');
   assert.match(source, /nodeIntegration:\s*false/);
