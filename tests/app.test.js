@@ -479,3 +479,15 @@ test('name memory accepts a greeting followed by an explicit first-person name a
   assert.equal(extract('Меня зовут Людмила. Как тебя зовут?'), 'Имя пользователя: Людмила');
   assert.equal(extract('Меня зовут Людмила, как зовут тебя?'), 'Имя пользователя: Людмила');
 });
+
+test('local model selector remains available after loading and switches engines without page reload', () => {
+  const html = read('index.html');
+  const load = html.slice(html.indexOf('async function loadLocalModel'), html.indexOf('async function getLocalModelReply'));
+  assert.match(load, /localModelChoice\.disabled = localModelLoading/);
+  assert.match(load, /loadedLocalModelId = modelId/);
+  const selector = html.slice(html.indexOf("localModelChoice.addEventListener('change'"), html.indexOf("checkLocalModelButton.addEventListener('click'"));
+  assert.match(selector, /previousEngine\.unload\(\)/);
+  assert.match(selector, /await loadLocalModel\(\)/);
+  assert.match(selector, /Выбрана модель/);
+  assert.doesNotMatch(selector, /location\.reload|window\.location/);
+});
