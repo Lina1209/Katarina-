@@ -1596,8 +1596,10 @@ async function extractAttachmentText(item){
     let parts=[];
     if(name.endsWith('.epub')){
       const container=await xmlText('META-INF/container.xml');
-      const rootfile=container&&parseXml(container).getElementsByTagName('rootfile')[0]?.getAttribute('full-path');
-      if(!rootfile)throw new Error('В EPUB не найден файл package.opf');
+      const rootfileRaw=container&&parseXml(container).getElementsByTagName('rootfile')[0]?.getAttribute('full-path');
+      if(!rootfileRaw)throw new Error('В EPUB не найден файл package.opf');
+      let rootfile;
+      try{rootfile=resolveArchivePath('',rootfileRaw);}catch(error){throw new Error('Недопустимый путь к package.opf в EPUB');}
       const opfText=await xmlText(rootfile);
       if(!opfText)throw new Error('Не удалось прочитать package.opf');
       const opf=parseXml(opfText),base=rootfile.includes('/')?rootfile.slice(0,rootfile.lastIndexOf('/')+1):'';
