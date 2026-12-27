@@ -122,6 +122,8 @@ test('scanned PDF attachments have a bounded local OCR fallback', () => {
   assert.match(html, /Math\.min\(doc\.numPages,3\)/);
   assert.match(html, /Tesseract\.recognize\(canvas,'rus\+eng'\)/);
   assert.match(html, /canvas\.width=0;canvas\.height=0/);
+  assert.match(html, /finally\{\s*canvas\.width=0;canvas\.height=0;\s*\}/);
+  assert.match(html, /finally\{\s*try\{await doc\.destroy\(\)\}/);
   assert.match(html, /Scanned PDF OCR failed/);
 });
 
