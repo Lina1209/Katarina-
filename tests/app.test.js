@@ -203,3 +203,24 @@ test('user message is recorded before slow attachment parsing begins', () => {
   assert.match(send, /Сами файлы не сохраняются в истории беседы/);
   assert.doesNotMatch(send, /addMessage\(originalText \|\| 'Посмотри, пожалуйста, прикреплённые материалы\.', 'user'\);[\s\S]*?await prepareAttachments[\s\S]*?addMessage\(originalText \|\|/);
 });
+
+
+test('local conversation retries with a shorter recent history only on quota errors', () => {
+  const html = read('index.html');
+  const save = html.slice(html.indexOf('function saveLocalConversation()'), html.indexOf('function restoreLocalConversation()'));
+  assert.match(save, /QuotaExceededError/);
+  assert.match(save, /for \(const limit of \[20, 10\]\)/);
+  assert.match(save, /conversationMemory\.slice\(-limit\)/);
+  assert.match(save, /Мало места в памяти браузера/);
+  assert.match(save, /if \(!\(retryError\?\.name === 'QuotaExceededError'/);
+  assert.match(save, /return false;/);
+});
+
+test('service worker falls back to cached content for server errors but not ordinary client errors', () => {
+  const source = read('sw.js');
+  assert.match(source, /if \(response\.status >= 500\)/);
+  assert.match(source, /const cached = await caches\.match\(request\)/);
+  assert.match(source, /await caches\.match\(new URL\('index\.html', base\)\.href\)/);
+  assert.match(source, /await cacheSuccessfulResponse\(request, response\)/);
+  assert.match(source, /\.catch\(\(\) => caches\.match\(request\)\)/);
+});
