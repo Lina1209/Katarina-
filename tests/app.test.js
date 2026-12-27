@@ -267,4 +267,6 @@ test('EPUB chapter paths cannot escape the archive root or use external URLs', (
   assert.match(extract, /decoded\.includes\('\\\\\\\\'\)/);
   assert.match(extract, /\^\[a-z\]\[a-z0-9\+\.\-\]\*:/);
   assert.match(extract, /if\(!stack\.length\)throw new Error\('Путь EPUB выходит за пределы архива'\)/);
+  assert.ok(extract.includes("resolveArchivePath('',rootfileRaw)"));
+  assert.ok(extract.includes("Недопустимый путь к package.opf в EPUB"));
 });
