@@ -1459,7 +1459,7 @@ function freeLocalReply(userText) {
   // Простые социальные вопросы должны получать прямой ответ даже без LLM.
   if (/(как\s+зовут\s+тебя|тво[её]\s+имя|кто\s+ты\s+по\s+имени)/i.test(text)) {
     const rememberedName = findExperience('имя пользователя').find(note => /^имя пользователя:/i.test(note));
-    const userName = rememberedName ? rememberedName.replace(/^имя пользователя:\s*/i, '').trim() : '';
+    const userName = rememberedName ? (rememberedName.replace(/^имя пользователя:\s*/i, '').trim().match(/^[А-ЯЁ][А-ЯЁа-яё-]{1,39}/i)?.[0] || '') : '';
     return userName
       ? 'Меня зовут Катарина. Очень приятно, ' + userName + '!'
       : 'Меня зовут Катарина. А как мне обращаться к тебе?';
