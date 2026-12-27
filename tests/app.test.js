@@ -90,6 +90,10 @@ test('local conversation restore and clear handle unavailable browser storage sa
   assert.ok(clear, 'expected local memory clear handler');
   assert.ok(clear[1].indexOf('conversationMemory = [];') < clear[1].indexOf('localStorage.removeItem(LOCAL_MEMORY_KEY)'), 'in-memory history must clear before storage access');
   assert.match(clear[1], /catch \(error\)/, 'storage removal failures must be handled');
+  const toggle = html.match(/localMemoryToggle\.addEventListener\('change', \(\) => \{([\s\S]*?)\n\}\);/);
+  assert.ok(toggle, 'expected local memory preference handler');
+  const disable = toggle[1].slice(toggle[1].indexOf('} else {'));
+  assert.ok(disable.indexOf('conversationMemory = [];') < disable.indexOf('localStorage.removeItem(LOCAL_MEMORY_OPT_IN_KEY)'), 'in-memory history must clear before storage deletion');
 });
 
 test('attachment model prompt uses real line breaks and memory save reports failures', () => {
