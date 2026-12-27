@@ -1631,32 +1631,59 @@ function initVoice() {
   recognition.lang = 'ru-RU';
   recognition.interimResults = false;
   recognition.continuous = false;
+  let voiceStartPending = false;
 
   recognition.onstart = () => {
+    voiceStartPending = false;
     micBtn.classList.add('listening');
     setEmotion('listening');
     statusEl.textContent = 'Слушаю тебя…';
   };
-  recognition.onresult = (e) => {
-    const text = e.results[0][0].transcript;
+  recognition.onresult = (event) => {
+    const result = event.results && event.results[event.resultIndex ?? 0];
+    const transcript = result && result[0] && result[0].transcript;
+    const text = typeof transcript === 'string' ? transcript.trim() : '';
+    if (!text) {
+      statusEl.textContent = 'Речь не распознана. Попробуй ещё раз.';
+      return;
+    }
     input.value = text;
     setEmotion('surprised');
     setTimeout(() => handleSend(text), 300);
   };
   recognition.onend = () => {
+    voiceStartPending = false;
     micBtn.classList.remove('listening');
     if (!isSpeaking) setEmotion('');
+    if (statusEl.textContent === 'Слушаю тебя…') statusEl.textContent = 'Готова';
   };
-  recognition.onerror = () => {
+  recognition.onerror = (event) => {
+    voiceStartPending = false;
     micBtn.classList.remove('listening');
-    statusEl.textContent = 'Не расслышала…';
+    const messages = {
+      'not-allowed': 'Нет доступа к микрофону. Разреши его в настройках браузера.',
+      'service-not-allowed': 'Голосовой ввод запрещён настройками браузера.',
+      'no-speech': 'Не услышала речь. Попробуй сказать ещё раз.',
+      'audio-capture': 'Микрофон не найден или занят другим приложением.',
+      'network': 'Сервис распознавания речи недоступен. Проверь подключение к интернету.'
+    };
+    statusEl.textContent = messages[event && event.error] || 'Голосовой ввод завершился с ошибкой. Попробуй ещё раз.';
   };
+  micBtn.dataset.voiceStartPending = 'false';
+  micBtn.addEventListener('click', () => {
+    if (!recognition || voiceStartPending || micBtn.classList.contains('listening')) return;
+    voiceStartPending = true;
+    try {
+      recognition.start();
+    } catch (error) {
+      voiceStartPending = false;
+      statusEl.textContent = error && error.name === 'InvalidStateError'
+        ? 'Голосовой ввод уже запущен. Подожди завершения.'
+        : 'Не удалось запустить микрофон. Проверь разрешение браузера.';
+      console.warn('Katarina voice input start failed:', error);
+    }
+  });
 }
-
-micBtn.addEventListener('click', () => {
-  if (!recognition) return;
-  try { recognition.start(); } catch(e) {}
-});
 
 sendBtn.addEventListener('click', () => handleSend());
 input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && !e.repeat) { e.preventDefault(); handleSend(); } });
