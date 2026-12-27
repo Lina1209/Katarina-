@@ -81,7 +81,7 @@ test('speech synthesis ignores stale utterance callbacks after replacement', () 
   assert.match(html, /const isCurrent = \(\) => activeUtterance === utter;/);
   assert.match(html, /if \(!isCurrent\(\)\) return;/);
   assert.match(html, /speech\.cancel\(\);/);
-  assert.match(html, /finish\('Не удалось озвучить ответ\.'\)/);
+  assert.match(html, /finish\(event\?\.error === 'not-allowed'/);
   assert.match(html, /typeof SpeechSynthesisUtterance === 'undefined'/);
 });
 
