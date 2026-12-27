@@ -316,8 +316,10 @@
       <p class="memory-muted">Бесплатный локальный интеллект: модель работает на устройстве, без платного API и отправки переписки на AI-сервер. Первый запуск скачивает файлы модели и требует интернет; после загрузки WebLLM может использовать сохранённые файлы локально, если браузер не очистил хранилище. Для запуска нужен WebGPU и свободная видеопамять. Даже модель 1.5B остаётся компактной и может ошибаться.</p>
       <label class="memory-muted" for="localModelChoice">Языковая модель</label>
       <select id="localModelChoice" style="width:100%;padding:10px;border-radius:10px;background:#221c18;color:var(--cream);border:1px solid #66533b">
-        <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC">Qwen 2.5 · 1.5B · лучшее качество (около 1.6 ГБ VRAM)</option>
-        <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">Qwen 2.5 · 0.5B · облегчённый режим (около 945 МБ VRAM)</option>
+        <option value="Qwen2.5-0.5B-Instruct-q4f32_1-MLC">Qwen 2.5 · 0.5B · совместимый режим без shader-f16 (около 1.0 ГБ VRAM)</option>
+        <option value="Qwen2.5-1.5B-Instruct-q4f32_1-MLC">Qwen 2.5 · 1.5B · режим без shader-f16 (около 1.8 ГБ VRAM)</option>
+        <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC">Qwen 2.5 · 1.5B · режим f16 (около 1.6 ГБ VRAM)</option>
+        <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">Qwen 2.5 · 0.5B · режим f16 (около 945 МБ VRAM)</option>
       </select>
       <div class="memory-actions">
         <button id="checkLocalModel" type="button">Проверить устройство</button>
@@ -801,7 +803,7 @@ voiceTestBtn.addEventListener('click', () => {
 });
 
 // Необязательное локальное языковое ядро WebLLM. Никакая модель не загружается без нажатия пользователя.
-const DEFAULT_LOCAL_MODEL_ID = 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC';
+const DEFAULT_LOCAL_MODEL_ID = 'Qwen2.5-0.5B-Instruct-q4f32_1-MLC';
 const localModelChoice = document.getElementById('localModelChoice');
 let localModelEngine = null;
 let localModelModulePromise = null;
@@ -875,7 +877,7 @@ async function loadLocalModel() {
     if (loadId !== localModelLoadId) return;
     localModelEngine = null;
     console.warn('Katarina local model load failed:', error);
-    localModelStatus.textContent = 'Не удалось загрузить локальную модель: ' + (error?.message || 'неизвестная ошибка') + '. Проверь WebGPU и свободную видеопамять; шаблонные ответы не будут выдаваться за работу модели.';
+    localModelStatus.textContent = 'Не удалось запустить модель: ' + (error?.message || 'неизвестная ошибка') + '. Файлы могли скачаться, но графический движок не смог скомпилировать вычислительный шейдер. Попробуй вариант q4f32 без shader-f16; повторное скачивание того же варианта обычно не устраняет такую ошибку.';
   } finally {
     localModelLoading = false;
     loadLocalModelButton.disabled = false;
@@ -1964,7 +1966,10 @@ async function handleSend(text) {
       reply = calculateExpression(text);
     } else {
       try { reply = await callLLM(text); }
-      catch (error) { console.warn('Katarina local reply fallback:', error); reply = freeLocalReply(text); }
+      catch (error) {
+        console.warn('Katarina local model request failed:', error);
+        reply = 'Локальная языковая модель сейчас недоступна. Я не буду заменять её ответ шаблоном. Проверь состояние модели в разделе «Интеллект Катарины».';
+      }
     }
     addMessage(reply, 'katarina');
     const emotion = emotionForText(reply);
