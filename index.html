@@ -372,6 +372,7 @@
   <div class="input-row">
     <input id="input" aria-label="Сообщение Катарине" placeholder="Напиши или скажи Катарине…" autocomplete="off">
     <button id="mic" title="Голосовой ввод" aria-label="Голосовой ввод">🎤</button>
+    <button id="voiceTest" type="button" title="Проверить русский голос" aria-label="Проверить русский голос">🔊 Голос</button>
     <button id="send">Отправить</button>
   </div>
 </div>
@@ -394,6 +395,9 @@ const messagesEl = document.getElementById('messages');
 const input = document.getElementById('input');
 const sendBtn = document.getElementById('send');
 const micBtn = document.getElementById('mic');
+const voiceTestBtn = document.getElementById('voiceTest');
+let voiceEnabled = true;
+let russianVoice = null;
 
 const LOCAL_MEMORY_KEY = 'katarina-local-conversation-v1';
 const LOCAL_MEMORY_OPT_IN_KEY = 'katarina-local-memory-opt-in';
@@ -690,9 +694,27 @@ function emotionForText(text) {
   return 'warm';
 }
 
+function chooseRussianVoice() {
+  if (!window.speechSynthesis) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  russianVoice = voices.find(voice => /^ru(?:-|$)/i.test(voice.lang))
+    || voices.find(voice => /russian|русск/i.test(voice.name))
+    || null;
+  return russianVoice;
+}
+
+if (window.speechSynthesis) {
+  chooseRussianVoice();
+  window.speechSynthesis.addEventListener?.('voiceschanged', chooseRussianVoice);
+}
+
 function speak(text, emotion = 'warm') {
+  if (!voiceEnabled) {
+    statusEl.textContent = 'Ответ готов. Нажми «Голос», чтобы включить озвучивание.';
+    return;
+  }
   if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
-    statusEl.textContent = 'Озвучивание не поддерживается этим браузером.';
+    statusEl.textContent = 'Озвучивание не поддерживается. Попробуй Chrome на Android.';
     return;
   }
   const speech = window.speechSynthesis;
@@ -703,8 +725,10 @@ function speak(text, emotion = 'warm') {
   const utter = new SpeechSynthesisUtterance(String(text || ''));
   activeUtterance = utter;
   utter.lang = 'ru-RU';
-  utter.rate = 0.95;
-  utter.pitch = 1.05;
+  utter.rate = 0.92;
+  utter.pitch = 1.04;
+  const voice = chooseRussianVoice();
+  if (voice) utter.voice = voice;
   speechMouthCue(utter);
   const isCurrent = () => activeUtterance === utter;
   const finish = (message) => {
@@ -732,16 +756,47 @@ function speak(text, emotion = 'warm') {
   };
   utter.onerror = (event) => {
     if (event && event.error === 'canceled') return;
-    finish('Не удалось озвучить ответ.');
+    finish(event?.error === 'not-allowed'
+      ? 'Браузер заблокировал голос. Нажми «Голос» и разреши озвучивание.'
+      : 'Не удалось озвучить ответ. Проверь громкость и русский голос в настройках устройства.');
   };
   utter.onend = () => finish('Слушаю…');
-  try {
-    speech.speak(utter);
-  } catch (error) {
-    console.warn('Katarina speech synthesis failed:', error);
-    finish('Озвучивание временно недоступно.');
+  const startSpeech = () => {
+    if (!isCurrent()) return;
+    try {
+      speech.resume();
+      speech.speak(utter);
+      // Some Android browsers need a resume after queuing the utterance.
+      setTimeout(() => { if (isCurrent() && speech.paused) speech.resume(); }, 250);
+    } catch (error) {
+      console.warn('Katarina speech synthesis failed:', error);
+      finish('Озвучивание временно недоступно. Нажми «Голос» для проверки.');
+    }
+  };
+  // Wait briefly for Android voice catalog to populate before selecting ru-RU.
+  if (!voice && speech.getVoices().length === 0) {
+    let settled = false;
+    const ready = () => {
+      if (settled || !isCurrent()) return;
+      settled = true;
+      clearTimeout(waitTimer);
+      const selected = chooseRussianVoice();
+      if (selected) utter.voice = selected;
+      startSpeech();
+    };
+    const waitTimer = setTimeout(ready, 700);
+    speech.addEventListener?.('voiceschanged', ready, { once: true });
+  } else {
+    startSpeech();
   }
 }
+
+voiceTestBtn.addEventListener('click', () => {
+  voiceEnabled = true;
+  voiceTestBtn.textContent = '🔊 Проверка…';
+  speak('Привет! Меня хорошо слышно? Я Катарина.', 'happy');
+  setTimeout(() => { voiceTestBtn.textContent = '🔊 Голос'; }, 1800);
+});
 
 // Необязательное локальное языковое ядро WebLLM. Никакая модель не загружается без нажатия пользователя.
 const LOCAL_MODEL_ID = 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC';
