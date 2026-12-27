@@ -533,6 +533,7 @@ function findExperience(query) {
 }
 
 let isSpeaking = false;
+let activeUtterance = null;
 let recognition = null;
 let gestureTimer = null;
 let idleTimer = null;
@@ -603,33 +604,56 @@ function emotionForText(text) {
 }
 
 function speak(text, emotion = 'warm') {
-  if (!window.speechSynthesis) return;
-  window.speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(text);
+  if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
+    statusEl.textContent = 'Озвучивание не поддерживается этим браузером.';
+    return;
+  }
+  const speech = window.speechSynthesis;
+  activeUtterance = null;
+  isSpeaking = false;
+  stopGestures();
+  speech.cancel();
+  const utter = new SpeechSynthesisUtterance(String(text || ''));
+  activeUtterance = utter;
   utter.lang = 'ru-RU';
   utter.rate = 0.95;
   utter.pitch = 1.05;
   speechMouthCue(utter);
+  const isCurrent = () => activeUtterance === utter;
+  const finish = (message) => {
+    if (!isCurrent()) return;
+    activeUtterance = null;
+    isSpeaking = false;
+    stopGestures();
+    avatar.classList.remove('speaking', 'syllable');
+    setEmotion('');
+    statusEl.textContent = message;
+    startIdleLife();
+  };
   utter.onstart = () => {
+    if (!isCurrent()) return;
     isSpeaking = true;
     setEmotion('speaking emotion-' + emotion);
     stopGestures();
     gestureTimer = setInterval(() => {
+      if (!isCurrent()) return;
       const moves = emotion === 'happy' ? ['nod','excited'] : emotion === 'curious' ? ['tilt','nod'] : emotion === 'sad' ? ['tilt'] : ['nod','tilt'];
       gesture(moves[Math.floor(Math.random() * moves.length)]);
       avatar.classList.add('speaking');
     }, 3200);
     statusEl.textContent = 'Говорит…';
   };
-  utter.onerror = () => { isSpeaking = false; stopGestures(); setEmotion(''); statusEl.textContent = 'Готова'; startIdleLife(); };
-  utter.onend = () => {
-    isSpeaking = false;
-    stopGestures();
-    setEmotion('');
-    statusEl.textContent = 'Слушаю…';
-    startIdleLife();
+  utter.onerror = (event) => {
+    if (event && event.error === 'canceled') return;
+    finish('Не удалось озвучить ответ.');
   };
-  speechSynthesis.speak(utter);
+  utter.onend = () => finish('Слушаю…');
+  try {
+    speech.speak(utter);
+  } catch (error) {
+    console.warn('Katarina speech synthesis failed:', error);
+    finish('Озвучивание временно недоступно.');
+  }
 }
 
 // Необязательное локальное языковое ядро WebLLM. Никакая модель не загружается без нажатия пользователя.
@@ -1394,7 +1418,7 @@ function renderAttachments() {
 attachButton.addEventListener('click',()=>attachmentInput.click());
 attachmentInput.addEventListener('change',()=>{
   for(const file of Array.from(attachmentInput.files||[])){
-    if(pendingAttachments.some(x=>x.file.name===file.name&&x.file.size===file.size))continue;
+    if(pendingAttachments.some(x=>x.file===file))continue;
     pendingAttachments.push({file,url:(file.type.startsWith('image/')||file.type.startsWith('audio/')||file.type.startsWith('video/'))?URL.createObjectURL(file):null});
   }
   renderAttachments();attachmentInput.value='';
