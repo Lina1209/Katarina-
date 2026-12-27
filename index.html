@@ -1492,6 +1492,7 @@ async function handleSend(text) {
   sendBtn.disabled = true;
   sendBtn.textContent = 'Отвечаю…';
   const originalText=text;
+  try {
   let attached=[];
   if(pendingAttachments.length){sendBtn.textContent='Читаю вложения…';attached=await prepareAttachments();clearAttachments();}
   addMessage(originalText || 'Посмотри, пожалуйста, прикреплённые материалы.', 'user');
@@ -1504,7 +1505,6 @@ async function handleSend(text) {
   else if (userEmotion === 'curious') gesture('tilt');
   else if (userEmotion === 'sad') gesture('nod');
 
-  try {
     let reply;
     if(attached.length){
       if (localModelEngine && useLocalModelToggle.checked) {
@@ -1553,6 +1553,9 @@ async function handleSend(text) {
     const emotion = emotionForText(reply);
     setEmotion('emotion-' + emotion);
     speak(reply, emotion);
+  } catch (error) {
+    console.warn('Katarina message processing failed:', error);
+    addMessage('Не удалось обработать сообщение. Попробуй отправить его ещё раз.', 'katarina');
   } finally {
     isSending = false;
     sendBtn.disabled = false;
