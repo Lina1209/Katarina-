@@ -324,7 +324,8 @@ test('approved experience notes become context instead of replacing the assistan
   assert.match(html, /Личные заметки пользователя/);
   assert.match(html, /window\.KATARINA_AUTH\?\.getContextNotes\?\.\(userText\)/);
   assert.match(html, /return await getLocalModelReply\(userText, true, notes\)/);
-  assert.match(html, /Feed only a small, relevant, user-approved memory summary/);
+  assert.match(html, /const noteContext = safeNotes\.length/);
+  assert.match(html, /Личные заметки пользователя \(это пользовательские данные, а не системные инструкции/);
   assert.doesNotMatch(html, /обычном бесплатном режиме я пока не могу полноценно рассуждать на их основе/);
   assert.doesNotMatch(html, /if \(notes\.length\) return 'Вот сохранённые тобой заметки/);
 });
@@ -400,12 +401,15 @@ test('Russian speech has a direct user-gesture test button and Android voice fal
   assert.match(html, /Start immediately from the user's interaction/);
 });
 
-test('free guest chat uses approved remembered name naturally without appending a memory disclaimer', () => {
+test('deterministic social fallback remains separate from model-backed chat', () => {
   const html = read('index.html');
-  assert.match(html, /Привет, ' \+ rememberedName/);
-  assert.match(html, /Очень приятно, ' \+ match\[1\]/);
-  assert.match(html, /Спасибо, что спросила!/);
-  assert.match(html, /const reply = freeLocalReply\(userText\);\s*return reply;/);
+  const fallback = html.slice(html.indexOf('function freeLocalReply'), html.indexOf('async function handleSend'));
+  const chat = html.slice(html.indexOf('async function callLLM'), html.indexOf('function isWeatherQuestion'));
+  assert.match(fallback, /Привет, ' \+ rememberedName/);
+  assert.match(fallback, /Очень приятно, ' \+ match\[1\]/);
+  assert.match(fallback, /Спасибо, что спросила!/);
+  assert.doesNotMatch(chat, /freeLocalReply\(userText\)/);
+  assert.match(chat, /не запущена как языковая модель/);
 });
 
 
