@@ -720,8 +720,10 @@ async function loadLocalModel() {
   try {
     if (!await checkLocalModelSupport() || loadId !== localModelLoadId) return;
     localModelStatus.textContent = 'Подключаю движок. Затем браузер загрузит файлы модели; размер может быть значительным.';
-    localModelModulePromise ||= import('https://esm.run/@mlc-ai/web-llm@0.2.89');
-    const webllm = await localModelModulePromise;
+    if (!localModelModulePromise) localModelModulePromise = import('https://esm.run/@mlc-ai/web-llm@0.2.89');
+    let webllm;
+    try { webllm = await localModelModulePromise; }
+    catch (error) { localModelModulePromise = null; throw error; }
     if (loadId !== localModelLoadId) return;
     localModelStatus.textContent = 'Загружаю небольшую модель Qwen 0.5B… Не закрывай страницу. Первый запуск может занять время и трафик.';
     const engine = await webllm.CreateMLCEngine(LOCAL_MODEL_ID, {
@@ -1460,7 +1462,7 @@ attachButton.addEventListener('click',()=>attachmentInput.click());
 attachmentInput.addEventListener('change',()=>{
   for(const file of Array.from(attachmentInput.files||[])){
     if(pendingAttachments.some(x=>x.file===file))continue;
-    pendingAttachments.push({file,url:(file.type.startsWith('image/')||file.type.startsWith('audio/')||file.type.startsWith('video/'))?URL.createObjectURL(file):null});
+    pendingAttachments.push({file,url:(file.type.startsWith('image/')?file.size<=15*1024*1024:(file.type.startsWith('audio/')||file.type.startsWith('video/')))?URL.createObjectURL(file):null});
   }
   renderAttachments();attachmentInput.value='';
 });
