@@ -514,7 +514,17 @@ function readExperience() {
   if (!localMemoryToggle.checked) return [];
   try {
     const data = JSON.parse(localStorage.getItem(EXPERIENCE_KEY) || '[]');
-    return Array.isArray(data) ? data.filter(x => typeof x === 'string').slice(-50) : [];
+    if (!Array.isArray(data)) return [];
+    const cleaned = data.filter(x => typeof x === 'string').map(note => {
+      if (!/^имя пользователя:/i.test(note)) return note;
+      const match = note.match(/^имя пользователя:\s*([А-ЯЁ][А-ЯЁа-яё-]{1,39})/i);
+      return match ? 'Имя пользователя: ' + match[1] : '';
+    }).filter(Boolean).slice(-50);
+    if (JSON.stringify(cleaned) !== JSON.stringify(data)) {
+      try { localStorage.setItem(EXPERIENCE_KEY, JSON.stringify(cleaned)); }
+      catch (error) { console.warn('Katarina legacy memory cleanup failed:', error); }
+    }
+    return cleaned;
   } catch { return []; }
 }
 function renderExperience() {
@@ -1311,7 +1321,10 @@ stopLocalModelButton.addEventListener('click', async () => {
     console.warn('Katarina local model unload failed:', error);
     localModelStatus.textContent = 'Не удалось корректно остановить модель. Закрой или перезагрузи вкладку, чтобы освободить ресурсы.';
   } finally {
-    if (!localModelLoading) stopLocalModelButton.disabled = !localModelEngine;
+    if (!localModelLoading) {
+      stopLocalModelButton.disabled = !localModelEngine;
+      localModelChoice.disabled = Boolean(localModelEngine);
+    }
   }
 });
 useLocalModelToggle.addEventListener('change', () => {
