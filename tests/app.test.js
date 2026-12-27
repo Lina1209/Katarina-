@@ -48,6 +48,17 @@ test('Electron window keeps renderer isolation enabled', () => {
   assert.doesNotThrow(() => new vm.Script(source, { filename: 'electron-main.js' }));
 });
 
+test('local conversation restore and clear handle unavailable browser storage safely', () => {
+  const html = read('index.html');
+  const restore = html.match(/function restoreLocalConversation\(\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(restore, 'expected local conversation restore handler');
+  assert.ok(restore[1].trimStart().startsWith('try {'), 'storage reads must be inside try/catch');
+  const clear = html.match(/clearLocalMemoryButton\.addEventListener\('click', \(\) => \{([\s\S]*?)\n\}\);/);
+  assert.ok(clear, 'expected local memory clear handler');
+  assert.ok(clear[1].indexOf('conversationMemory = [];') < clear[1].indexOf('localStorage.removeItem(LOCAL_MEMORY_KEY)'), 'in-memory history must clear before storage access');
+  assert.match(clear[1], /catch \(error\)/, 'storage removal failures must be handled');
+});
+
 test('attachment model prompt uses real line breaks and memory save reports failures', () => {
   const html = read('index.html');
   assert.ok(html.includes("return 'ФАЙЛ: ' + file.name + '\\n' + content;"));
