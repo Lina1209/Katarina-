@@ -1606,11 +1606,20 @@ async function extractAttachmentText(item){
   if(/\.(doc|ppt)$/i.test(name))return 'Файл прикреплён. Старый формат '+(name.endsWith('.doc')?'DOC':'PPT')+' пока не читается. Сохрани его как DOCX или PPTX и прикрепи повторно.';
   return 'Файл прикреплён. Извлечение содержимого этого формата пока не подключено.';
 }
-async function prepareAttachments(){
+async function prepareAttachments(items=pendingAttachments.slice()){
   const results=[];
-  for(const item of pendingAttachments){let extracted='';try{extracted=await extractAttachmentText(item);}catch(error){console.warn('Attachment read failed:',item.file.name,error);extracted='Не удалось прочитать содержимое файла в браузере.';}
+  for(const item of items){let extracted='';try{extracted=await extractAttachmentText(item);}catch(error){console.warn('Attachment read failed:',item.file.name,error);extracted='Не удалось прочитать содержимое файла в браузере.';}
     results.push({name:item.file.name,type:item.file.type,size:item.file.size,text:extracted});}
   return results;
+}
+function removePreparedAttachments(items){
+  const prepared=new Set(items);
+  pendingAttachments=pendingAttachments.filter(item=>{
+    if(!prepared.has(item))return true;
+    if(item.url)URL.revokeObjectURL(item.url);
+    return false;
+  });
+  renderAttachments();
 }
 function clearAttachments(){pendingAttachments.forEach(item=>{if(item.url)URL.revokeObjectURL(item.url);});pendingAttachments=[];renderAttachments();}
 
@@ -1678,13 +1687,14 @@ async function handleSend(text) {
   sendBtn.disabled = true;
   sendBtn.textContent = 'Отвечаю…';
   const originalText=text;
+  const attachmentsToSend=pendingAttachments.slice();
+  if(originalText)input.value='';
   try {
   let attached=[];
-  if(pendingAttachments.length){sendBtn.textContent='Читаю вложения…';attached=await prepareAttachments();clearAttachments();}
+  if(attachmentsToSend.length){sendBtn.textContent='Читаю вложения…';attached=await prepareAttachments(attachmentsToSend);removePreparedAttachments(attachmentsToSend);}
   addMessage(originalText || 'Посмотри, пожалуйста, прикреплённые материалы.', 'user');
   if(attached.length){const note=attached.map(item=>'📎 '+item.name+'\n'+item.text.slice(0,700)).join('\n\n');addMessage(note,'user');}
   text=(originalText?originalText+'\n\n':'')+attached.map(item=>'Файл: '+item.name+'\n'+item.text).join('\n\n');
-  input.value = '';
   const userEmotion = emotionForText(originalText);
   setEmotion('thinking emotion-' + userEmotion);
   if (userEmotion === 'happy') gesture('excited');
@@ -1741,6 +1751,7 @@ async function handleSend(text) {
     speak(reply, emotion);
   } catch (error) {
     console.warn('Katarina message processing failed:', error);
+    if(originalText && !input.value)input.value=originalText;
     addMessage('Не удалось обработать сообщение. Попробуй отправить его ещё раз.', 'katarina');
   } finally {
     isSending = false;
