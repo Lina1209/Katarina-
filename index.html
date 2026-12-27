@@ -1509,8 +1509,8 @@ async function extractAttachmentText(item){
     const doc=await loadingTask.promise;
     try{
       let out='';
-      for(let p=1;p<=Math.min(doc.numPages,10);p++){const page=await doc.getPage(p),content=await page.getTextContent();out+='\\n[Страница '+p+']\\n'+content.items.map(x=>x.str).join(' ')+'\\n';if(out.length>16000)break;}
-      if(out.replace(/\\s/g,'').length>=40)return out.slice(0,16000);
+      for(let p=1;p<=Math.min(doc.numPages,10);p++){const page=await doc.getPage(p),content=await page.getTextContent();out+='\n[Страница '+p+']\n'+content.items.map(x=>x.str).join(' ')+'\n';if(out.length>16000)break;}
+      if(out.replace(/\s/g,'').length>=40)return out.slice(0,16000);
       // Scanned PDFs have no text layer. OCR only the first three pages to limit
       // browser memory and processing time; the original PDF is never uploaded.
       try{
@@ -1525,7 +1525,7 @@ async function extractAttachmentText(item){
             await page.render({canvasContext:context,viewport}).promise;
             const result=await Tesseract.recognize(canvas,'rus+eng');
             const pageText=String(result.data?.text||'').trim();
-            if(pageText)ocr+='\\n[OCR · страница '+p+']\\n'+pageText+'\\n';
+            if(pageText)ocr+='\n[OCR · страница '+p+']\n'+pageText+'\n';
           }finally{
             canvas.width=0;canvas.height=0;
           }
