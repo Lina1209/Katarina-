@@ -225,3 +225,17 @@ test('service worker falls back to cached content for server errors but not ordi
   assert.match(source, /await cacheSuccessfulResponse\(request, response\)/);
   assert.match(source, /\.catch\(\(\) => caches\.match\(request\)\)/);
 });
+
+
+test('ZIP attachment parsing rejects oversized and highly expanded archives before extraction', () => {
+  const html = read('index.html');
+  const zip = html.slice(html.indexOf("if(/\\.(epub|pptx|odt)$/i.test(name))"), html.indexOf("if(/\\.docx$/i.test(name)"));
+  assert.match(zip, /maxArchiveBytes=25\*1024\*1024/);
+  assert.match(zip, /file\.size>maxArchiveBytes/);
+  assert.match(zip, /maxEntries=500/);
+  assert.match(zip, /entries\.length>maxEntries/);
+  assert.match(zip, /entry\._data\?\.uncompressedSize/);
+  assert.match(zip, /maxEntryBytes=12\*1024\*1024/);
+  assert.match(zip, /maxExpandedBytes=60\*1024\*1024/);
+  assert.ok(zip.indexOf('expandedBytes>maxExpandedBytes') < zip.indexOf('const xmlText=async path'));
+});
