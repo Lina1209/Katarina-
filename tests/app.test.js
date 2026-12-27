@@ -345,3 +345,23 @@ test('avatar glow and accent color follow emotion states and respect reduced mot
   }
   assert.match(html, /prefers-reduced-motion: reduce/);
 });
+
+
+test('memory candidates require explicit confirmation and skip sensitive details', () => {
+  const html = read('index.html');
+  const match = html.match(/function extractMemoryCandidate\(message\) \{[\s\S]*?\n\}\n\nfunction offerMemoryCandidate/);
+  assert.ok(match, 'expected the candidate extractor');
+  const declaration = match[0].replace(/\n\nfunction offerMemoryCandidate$/, '');
+  const context = {};
+  vm.runInNewContext(declaration + '\\nglobalThis.extractMemoryCandidate = extractMemoryCandidate;', context);
+  const extract = context.extractMemoryCandidate;
+  assert.equal(extract('Меня зовут Людмила'), 'Имя пользователя: Людмила');
+  assert.equal(extract('Я предпочитаю краткие ответы'), 'Предпочтение пользователя: краткие ответы');
+  assert.equal(extract('Запомни: проект Mirror-info сохраняет исходное оформление'), 'проект Mirror-info сохраняет исходное оформление');
+  assert.equal(extract('Запомни мой диагноз: ...'), '');
+  assert.equal(extract('Сегодня хорошая погода'), '');
+  assert.match(html, /if \(!candidate \|\| !localMemoryToggle\.checked\) return;/);
+  assert.match(html, /save\.addEventListener\('click'/);
+  assert.match(html, /Не сохранять/);
+  assert.match(html, /if \(originalText\) offerMemoryCandidate\(originalText\)/);
+});
