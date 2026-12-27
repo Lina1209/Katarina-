@@ -442,10 +442,10 @@ localMemoryToggle.addEventListener('change', () => {
       const saved = saveLocalConversation();
       if (saved) localMemoryStatus.textContent = 'Сохранение включено по твоему выбору';
     } else {
+      // Clear the in-memory copy first, even if browser storage refuses deletion.
+      conversationMemory = [];
       localStorage.removeItem(LOCAL_MEMORY_OPT_IN_KEY);
       localStorage.removeItem(LOCAL_MEMORY_KEY);
-      // Drop the in-memory copy too, so re-enabling cannot silently save the old chat again.
-      conversationMemory = [];
       localMemoryStatus.textContent = 'Выключено · сохранённая локальная беседа удалена';
     }
   } catch (error) {
