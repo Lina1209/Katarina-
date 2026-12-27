@@ -201,6 +201,13 @@
   :root[data-skin]:not([data-skin="studio"]) .msg.user { background:var(--bg); border:1px solid var(--gold); }
   .skin-picker { display:flex; align-items:center; gap:8px; margin-top:12px; font-size:13px; color:var(--gold); }
   .skin-picker select { background:var(--panel); color:var(--cream); border:1px solid var(--gold); border-radius:8px; padding:6px; }
+  html[data-reduced-motion="true"] *, html[data-reduced-motion="true"] *::before, html[data-reduced-motion="true"] *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .motion-picker { display:flex; align-items:center; gap:6px; margin-top:8px; font-size:13px; color:var(--cream); }
 </style>
 </head>
 <body>
@@ -221,6 +228,7 @@
       <option value="forest">Лес</option>
     </select>
   </label>
+  <label class="motion-picker"><input type="checkbox" id="reduceMotion"> Меньше анимации</label>
   <div class="status" style="font-size:12px;opacity:.8;margin-top:5px">Бесплатный гостевой режим · без почты и платных AI-запросов</div>
 </div>
 
@@ -1635,6 +1643,28 @@ skinSelect.addEventListener('change', () => {
   applySkin(skinSelect.value);
   try { localStorage.setItem('katarina-skin', skinSelect.value); } catch {}
 });
+// Reduced motion: respect the system setting until the user chooses otherwise.
+const motionToggle = document.getElementById('reduceMotion');
+const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+let motionOverride = null;
+try {
+  const saved = localStorage.getItem('katarina-reduced-motion');
+  if (saved === 'true' || saved === 'false') motionOverride = saved === 'true';
+} catch {}
+function applyMotion() {
+  const reduced = motionOverride === null ? motionPreference.matches : motionOverride;
+  document.documentElement.dataset.reducedMotion = String(reduced);
+  motionToggle.checked = reduced;
+  if (reduced) avatarVideo.pause();
+  else if (!avatarVideo.hidden) avatarVideo.play().catch(() => {});
+}
+motionToggle.addEventListener('change', () => {
+  motionOverride = motionToggle.checked;
+  try { localStorage.setItem('katarina-reduced-motion', String(motionOverride)); } catch {}
+  applyMotion();
+});
+if (motionPreference.addEventListener) motionPreference.addEventListener('change', applyMotion);
+applyMotion();
 initVoice();
 startIdleLife();
 
