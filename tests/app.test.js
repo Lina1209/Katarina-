@@ -178,3 +178,13 @@ test('EPUB, PPTX and ODT attachments use bounded local ZIP text extraction', () 
   assert.ok(html.includes('content.xml'));
   assert.ok(html.includes('slice(0,16000)'));
 });
+
+
+test('service worker waits for cache writes and keeps cache failures non-fatal', () => {
+  const source = read('sw.js');
+  assert.match(source, /async function cacheSuccessfulResponse\\(request, response\\)/);
+  assert.match(source, /await cache\\.put\\(request, response\\.clone\\(\\)\\)/);
+  assert.match(source, /catch \\(error\\) \\{[\\s\\S]*?Katarina cache update failed/);
+  assert.match(source, /\\.then\\(async response => \\{\\s*await cacheSuccessfulResponse\\(request, response\\)/);
+  assert.doesNotMatch(source, /caches\\.open\\(CACHE\\)\\.then\\(cache => cache\\.put/);
+});
