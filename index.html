@@ -396,13 +396,15 @@ const clearLocalMemoryButton = document.getElementById('clearLocalMemory');
 let conversationMemory = [];
 
 function saveLocalConversation() {
-  if (!localMemoryToggle?.checked) return;
+  if (!localMemoryToggle?.checked) return false;
   try {
     localStorage.setItem(LOCAL_MEMORY_KEY, JSON.stringify(conversationMemory.slice(-40)));
     localMemoryStatus.textContent = 'Сохраняется только на этом устройстве';
+    return true;
   } catch (error) {
     localMemoryStatus.textContent = 'Не удалось сохранить память браузера';
     console.warn('Katarina local memory save failed:', error);
+    return false;
   }
 }
 
@@ -437,8 +439,8 @@ localMemoryToggle.addEventListener('change', () => {
   try {
     if (localMemoryToggle.checked) {
       localStorage.setItem(LOCAL_MEMORY_OPT_IN_KEY, 'true');
-      saveLocalConversation();
-      localMemoryStatus.textContent = 'Сохранение включено по твоему выбору';
+      const saved = saveLocalConversation();
+      if (saved) localMemoryStatus.textContent = 'Сохранение включено по твоему выбору';
     } else {
       localStorage.removeItem(LOCAL_MEMORY_OPT_IN_KEY);
       localStorage.removeItem(LOCAL_MEMORY_KEY);
@@ -1564,10 +1566,10 @@ async function handleSend(text) {
           const evidence = readable.map(file => {
             const content = String(file.text).slice(0, Math.min(8000, remaining));
             remaining -= content.length;
-            return 'ФАЙЛ: ' + file.name + '\\n' + content;
-          }).filter(Boolean).join('\\n\\n');
+            return 'ФАЙЛ: ' + file.name + '\n' + content;
+          }).filter(Boolean).join('\n\n');
           const attachmentPrompt = (originalText || 'Проанализируй приложенные материалы и кратко объясни их содержание.') +
-            '\\n\\nРаботай только с приведённым ниже извлечённым содержимым. Отделяй факты из документа от предположений, указывай имя файла и честно сообщай, если нужной информации нет. Если текст обрезан, предупреди об этом.\\n\\n' + evidence;
+            '\n\nРаботай только с приведённым ниже извлечённым содержимым. Отделяй факты из документа от предположений, указывай имя файла и честно сообщай, если нужной информации нет. Если текст обрезан, предупреди об этом.\n\n' + evidence;
           sendBtn.textContent = 'Анализирую документы…';
           try {
             reply = await getLocalModelReply(attachmentPrompt, false);
