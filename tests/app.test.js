@@ -284,6 +284,6 @@ test('EPUB archive path resolver rejects single backslashes and malformed encodi
   assert.equal(resolve('OPS/Text', '../Images/cover.png'), 'OPS/Images/cover.png');
   assert.throws(() => resolve('', '../outside.opf'), /выходит за пределы/);
   assert.throws(() => resolve('', 'folder\\\\secret.opf'), /Недопустимый путь/);
-  assert.throws(() => resolve('', '%E0%A4%A'), URIError);
+  assert.throws(() => resolve('', '%E0%A4%A'), error => error && error.name === 'URIError');
   assert.throws(() => resolve('', 'https://example.com/book.opf'), /Недопустимый путь/);
 });
