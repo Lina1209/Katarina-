@@ -301,7 +301,7 @@ test('attachment readers reject oversized text and image inputs before decoding'
 test('PDF loading task is destroyed when its document promise rejects', () => {
   const html = read('index.html');
   const extract = html.slice(html.indexOf("const loadingTask=pdfjs.getDocument"), html.indexOf("if(/\\.(epub|pptx|odt)$/i.test(name))"));
-  assert.match(extract, /catch\(error\)\{try\{await loadingTask\.destroy\(\)\}/);
+  assert.match(extract, /catch\(error\)\{try\{await loadingTask\.destroy\(\);\}/);
 });
 
 
