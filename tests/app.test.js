@@ -132,6 +132,16 @@ test('speech boundary callbacks ignore superseded utterances', () => {
   assert.match(html, /activeUtterance !== utter \|\| !isSpeaking/);
 });
 
+test('audio duration is checked before full decode and unsupported formats are explicit', () => {
+  const html = read('index.html');
+  const audio = html.slice(html.indexOf('async function transcribeAttachment'), html.indexOf('let localCaptioner'));
+  assert.ok(audio.indexOf('audio.onloadedmetadata') < audio.indexOf('ctx.decodeAudioData'), 'metadata duration must be checked before decoding');
+  assert.match(audio, /if\(duration>120\)/);
+  assert.match(audio, /finally\{if\(metadataUrl\)URL\.revokeObjectURL\(metadataUrl\);\}/);
+  assert.match(html, /Старый формат '\+\(name\.endsWith\('\.doc'\)\?'DOC':'PPT'\)/);
+  assert.match(html, /не анализирует видеоряд и звук видео/);
+});
+
 test('local model stop invalidates in-flight loading and unloads a late engine', () => {
   const html = read('index.html');
   assert.match(html, /let localModelLoadId = 0;/);
