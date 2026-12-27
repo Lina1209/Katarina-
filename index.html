@@ -1662,14 +1662,16 @@ skinSelect.addEventListener('change', () => {
 });
 // Reduced motion: respect the system setting until the user chooses otherwise.
 const motionToggle = document.getElementById('reduceMotion');
-const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+const motionPreference = typeof window.matchMedia === 'function'
+  ? window.matchMedia('(prefers-reduced-motion: reduce)')
+  : null;
 let motionOverride = null;
 try {
   const saved = localStorage.getItem('katarina-reduced-motion');
   if (saved === 'true' || saved === 'false') motionOverride = saved === 'true';
 } catch {}
 function applyMotion() {
-  const reduced = motionOverride === null ? motionPreference.matches : motionOverride;
+  const reduced = motionOverride === null ? Boolean(motionPreference?.matches) : motionOverride;
   document.documentElement.dataset.reducedMotion = String(reduced);
   motionToggle.checked = reduced;
   if (reduced) avatarVideo.pause();
@@ -1680,7 +1682,8 @@ motionToggle.addEventListener('change', () => {
   try { localStorage.setItem('katarina-reduced-motion', String(motionOverride)); } catch {}
   applyMotion();
 });
-if (motionPreference.addEventListener) motionPreference.addEventListener('change', applyMotion);
+if (motionPreference?.addEventListener) motionPreference.addEventListener('change', applyMotion);
+else if (motionPreference?.addListener) motionPreference.addListener(applyMotion);
 applyMotion();
 initVoice();
 startIdleLife();
