@@ -303,3 +303,15 @@ test('PDF loading task is destroyed when its document promise rejects', () => {
   const extract = html.slice(html.indexOf("const loadingTask=pdfjs.getDocument"), html.indexOf("if(/\\.(epub|pptx|odt)$/i.test(name))"));
   assert.match(extract, /catch\(error\)\{try\{await loadingTask\.destroy\(\)\}/);
 });
+
+
+test('failed local model module imports can be retried', () => {
+  const html = read('index.html');
+  const load = html.slice(html.indexOf('async function loadLocalModel()'), html.indexOf('async function getLocalModelReply'));
+  assert.match(load, /catch \(error\) \{ localModelModulePromise = null; throw error; \}/);
+});
+
+test('oversized image attachments do not create preview object URLs', () => {
+  const html = read('index.html');
+  assert.ok(html.includes("file.type.startsWith('image/')?file.size<=15*1024*1024"));
+});
