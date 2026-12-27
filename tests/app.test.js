@@ -239,3 +239,18 @@ test('ZIP attachment parsing rejects oversized and highly expanded archives befo
   assert.match(zip, /maxExpandedBytes=60\*1024\*1024/);
   assert.ok(zip.indexOf('expandedBytes>maxExpandedBytes') < zip.indexOf('const xmlText=async path'));
 });
+
+
+test('office archives and large PDF inputs are bounded before parsing', () => {
+  const html = read('index.html');
+  const helper = html.slice(html.indexOf('async function validateZipAttachment(file)'), html.indexOf('async function extractAttachmentText(item)'));
+  assert.match(helper, /maxArchiveBytes=25\*1024\*1024/);
+  assert.match(helper, /maxEntryBytes=12\*1024\*1024/);
+  assert.match(helper, /maxExpandedBytes=60\*1024\*1024/);
+  assert.match(helper, /maxEntries=500/);
+  const extract = html.slice(html.indexOf('async function extractAttachmentText(item)'), html.indexOf('async function prepareAttachments'));
+  assert.match(extract, /if\(file\.size>30\*1024\*1024\).*?PDF больше 30 МБ/s);
+  assert.match(extract, /if\(\/\\.docx\$\/i\.test\(name\)\|\|type\.includes\('wordprocessingml'\)\)\{\s*await validateZipAttachment\(file\)/);
+  assert.match(extract, /if\(\/\\\.xlsx\$\/i\.test\(name\)\|\|type\.includes\('openxmlformats-officedocument\.spreadsheetml'\)\)await validateZipAttachment\(file\)/);
+  assert.match(extract, /if\(file\.size>25\*1024\*1024\).*?Таблица больше 25 МБ/s);
+});
