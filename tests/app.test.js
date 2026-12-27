@@ -384,7 +384,9 @@ test('name memory extracts only the name from a sentence that also asks Katarina
   assert.equal(extract('Меня зовут Людмила Как зовут тебя'), 'Имя пользователя: Людмила');
   assert.equal(extract('Меня зовут Людмила , как зовут тебя?'), 'Имя пользователя: Людмила');
   assert.match(html, /if \(\/\^имя пользователя:\/i\.test\(candidate\)\)/);
-  assert.match(html, /как\\s\+зовут\\s\+тебя/);\n  assert.match(html, /как\\s\+тебя\\s\+зовут/);\n  assert.match(html, /привет\[,! \]\*/);
+  assert.match(html, /как\\s\+зовут\\s\+тебя/);
+  assert.match(html, /как\\s\+тебя\\s\+зовут/);
+  assert.match(html, /привет\[,! \]\*/);
   assert.match(html, /Меня зовут Катарина\. Очень приятно,/);
 });
 
