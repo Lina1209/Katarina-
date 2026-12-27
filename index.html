@@ -434,14 +434,21 @@ function restoreLocalConversation() {
 }
 
 localMemoryToggle.addEventListener('change', () => {
-  if (localMemoryToggle.checked) {
-    localStorage.setItem(LOCAL_MEMORY_OPT_IN_KEY, 'true');
-    saveLocalConversation();
-    localMemoryStatus.textContent = 'Сохранение включено по твоему выбору';
-  } else {
-    localStorage.removeItem(LOCAL_MEMORY_OPT_IN_KEY);
-    localStorage.removeItem(LOCAL_MEMORY_KEY);
-    localMemoryStatus.textContent = 'Выключено · сохранённая локальная беседа удалена';
+  try {
+    if (localMemoryToggle.checked) {
+      localStorage.setItem(LOCAL_MEMORY_OPT_IN_KEY, 'true');
+      saveLocalConversation();
+      localMemoryStatus.textContent = 'Сохранение включено по твоему выбору';
+    } else {
+      localStorage.removeItem(LOCAL_MEMORY_OPT_IN_KEY);
+      localStorage.removeItem(LOCAL_MEMORY_KEY);
+      // Drop the in-memory copy too, so re-enabling cannot silently save the old chat again.
+      conversationMemory = [];
+      localMemoryStatus.textContent = 'Выключено · сохранённая локальная беседа удалена';
+    }
+  } catch (error) {
+    localMemoryStatus.textContent = 'Не удалось изменить настройку памяти браузера';
+    console.warn('Katarina local memory preference update failed:', error);
   }
 });
 
