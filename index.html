@@ -1591,7 +1591,7 @@ async function extractAttachmentText(item){
     const archive=await validateZipAttachment(file);
     const xmlText=async path=>{const entry=archive.file(path);return entry?entry.async('text'):null;};
     const parseXml=value=>{const doc=new DOMParser().parseFromString(value,'application/xml');if(doc.getElementsByTagName('parsererror').length)throw new Error('В архиве найден повреждённый XML');return doc;};
-    const resolveArchivePath=(base,href)=>{const raw=String(href||'').split(/[?#]/)[0];const decoded=decodeURIComponent(raw);if(!decoded||decoded.startsWith('/')||decoded.includes('\\\\')||/^[a-z][a-z0-9+.-]*:/i.test(decoded))throw new Error('Недопустимый путь в EPUB');const stack=String(base||'').split('/').filter(Boolean);for(const part of decoded.split('/')){if(!part||part==='.')continue;if(part==='..'){if(!stack.length)throw new Error('Путь EPUB выходит за пределы архива');stack.pop();}else stack.push(part);}return stack.join('/')};
+    const resolveArchivePath=(base,href)=>{const raw=String(href||'').split(/[?#]/)[0];const decoded=decodeURIComponent(raw);if(!decoded||decoded.startsWith('/')||decoded.includes('\\')||/^[a-z][a-z0-9+.-]*:/i.test(decoded))throw new Error('Недопустимый путь в EPUB');const stack=String(base||'').split('/').filter(Boolean);for(const part of decoded.split('/')){if(!part||part==='.')continue;if(part==='..'){if(!stack.length)throw new Error('Путь EPUB выходит за пределы архива');stack.pop();}else stack.push(part);}return stack.join('/')};
     const textFromXml=xml=>Array.from(xml.getElementsByTagName('*')).filter(node=>node.children.length===0).map(node=>node.textContent||'').join(' ').replace(/\s+/g,' ').trim();
     let parts=[];
     if(name.endsWith('.epub')){
