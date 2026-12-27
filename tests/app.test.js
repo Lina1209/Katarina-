@@ -410,14 +410,18 @@ test('deterministic social fallback remains separate from model-backed chat', ()
   assert.match(fallback, /Спасибо, что спросила!/);
   assert.doesNotMatch(chat, /freeLocalReply\(userText\)/);
   assert.match(chat, /не запущена как языковая модель/);
+  const send = html.slice(html.indexOf('async function handleSend'), html.indexOf('// Голосовой ввод'));
+  assert.doesNotMatch(send, /reply = freeLocalReply\(text\)/);
+  assert.match(send, /не буду заменять её ответ шаблоном/);
 });
 
 
 test('Katarina uses an actual local language model instead of pretending deterministic replies are AI', () => {
   const html = read('index.html');
   assert.match(html, /id="localModelChoice"/);
+  assert.match(html, /Qwen2\.5-0\.5B-Instruct-q4f32_1-MLC/);
+  assert.match(html, /Qwen2\.5-1\.5B-Instruct-q4f32_1-MLC/);
   assert.match(html, /Qwen2\.5-1\.5B-Instruct-q4f16_1-MLC/);
-  assert.match(html, /Qwen2\.5-0\.5B-Instruct-q4f16_1-MLC/);
   assert.match(html, /CreateMLCEngine\(modelId/);
   const chat = html.slice(html.indexOf('async function callLLM'), html.indexOf('function isWeatherQuestion'));
   assert.match(chat, /if \(!localModelEngine \|\| !useLocalModelToggle\.checked\)/);
