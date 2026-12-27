@@ -173,7 +173,9 @@ test('EPUB, PPTX and ODT attachments use bounded local ZIP text extraction', () 
   assert.ok(html.includes('META-INF/container.xml'));
   assert.ok(html.includes("getElementsByTagName('parsererror').length"));
   assert.ok(html.includes('const resolveArchivePath=(base,href)=>'));
-  assert.ok(html.includes("if(part==='..')stack.pop()"));
+  assert.ok(html.includes('decodeURIComponent(raw)'));
+  assert.ok(html.includes("decoded.startsWith('/')"));
+  assert.ok(html.includes("part==='..'"));
   assert.ok(html.includes('ppt\\/slides') && html.includes('slide'));
   assert.ok(html.includes('content.xml'));
   assert.ok(html.includes('slice(0,16000)'));
