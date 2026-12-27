@@ -1569,8 +1569,21 @@ async function extractAttachmentText(item){
     }
   }
   if(/\.(epub|pptx|odt)$/i.test(name)){
+    // Bound both the uploaded ZIP size and declared expansion before reading entries.
+    const maxArchiveBytes=25*1024*1024,maxEntryBytes=12*1024*1024,maxExpandedBytes=60*1024*1024,maxEntries=500;
+    if(file.size>maxArchiveBytes)throw new Error('Архив слишком большой для безопасного чтения в браузере (лимит 25 МБ).');
     const JSZip=await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js','JSZip');
     const archive=await JSZip.loadAsync(await file.arrayBuffer());
+    const entries=Object.values(archive.files).filter(entry=>!entry.dir);
+    if(entries.length>maxEntries)throw new Error('В архиве слишком много файлов (лимит 500).');
+    let expandedBytes=0;
+    for(const entry of entries){
+      const size=entry._data?.uncompressedSize;
+      if(!Number.isSafeInteger(size)||size<0)throw new Error('Не удалось проверить размер содержимого архива.');
+      if(size>maxEntryBytes)throw new Error('В архиве найден слишком большой файл (лимит 12 МБ на элемент).');
+      expandedBytes+=size;
+      if(expandedBytes>maxExpandedBytes)throw new Error('Распакованный архив превышает безопасный лимит 60 МБ.');
+    }
     const xmlText=async path=>{const entry=archive.file(path);return entry?entry.async('text'):null;};
     const parseXml=value=>{const doc=new DOMParser().parseFromString(value,'application/xml');if(doc.getElementsByTagName('parsererror').length)throw new Error('В архиве найден повреждённый XML');return doc;};
     const resolveArchivePath=(base,href)=>{let decoded=decodeURIComponent(String(href||'').split(/[?#]/)[0]);while(decoded.startsWith('/'))decoded=decoded.slice(1);const stack=[];for(const part of (base+decoded).split('/')){if(!part||part==='.')continue;if(part==='..')stack.pop();else stack.push(part);}return stack.join('/')};
