@@ -1523,6 +1523,23 @@ async function describeAttachmentImage(file){
   }catch(error){localCaptioner=null;console.warn('Image caption failed',error);return 'Визуальное описание не удалось. Проверь интернет и память устройства.';}
   finally{URL.revokeObjectURL(url);}
 }
+async function validateZipAttachment(file){
+  const maxArchiveBytes=25*1024*1024,maxEntryBytes=12*1024*1024,maxExpandedBytes=60*1024*1024,maxEntries=500;
+  if(file.size>maxArchiveBytes)throw new Error('Архив слишком большой для безопасного чтения в браузере (лимит 25 МБ).');
+  const JSZip=await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js','JSZip');
+  const archive=await JSZip.loadAsync(await file.arrayBuffer());
+  const entries=Object.values(archive.files).filter(entry=>!entry.dir);
+  if(entries.length>maxEntries)throw new Error('В архиве слишком много файлов (лимит 500).');
+  let expandedBytes=0;
+  for(const entry of entries){
+    const size=entry._data?.uncompressedSize;
+    if(!Number.isSafeInteger(size)||size<0)throw new Error('Не удалось проверить размер содержимого архива.');
+    if(size>maxEntryBytes)throw new Error('В архиве найден слишком большой файл (лимит 12 МБ на элемент).');
+    expandedBytes+=size;
+    if(expandedBytes>maxExpandedBytes)throw new Error('Распакованный архив превышает безопасный лимит 60 МБ.');
+  }
+  return archive;
+}
 async function extractAttachmentText(item){
   const file=item.file,type=file.type||'',name=file.name.toLowerCase();
   if(type.startsWith('text/')||/\.(txt|md|csv|json|rtf|xml|html)$/i.test(name)){
@@ -1531,6 +1548,7 @@ async function extractAttachmentText(item){
     return value.slice(0,16000);
   }
   if(type==='application/pdf'||name.endsWith('.pdf')){
+    if(file.size>30*1024*1024)throw new Error('PDF больше 30 МБ: браузерное чтение ограничено ради памяти устройства.');
     const pdfjs=await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js','pdfjsLib');
     pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     const loadingTask=pdfjs.getDocument({data:await file.arrayBuffer()});
@@ -1569,21 +1587,8 @@ async function extractAttachmentText(item){
     }
   }
   if(/\.(epub|pptx|odt)$/i.test(name)){
-    // Bound both the uploaded ZIP size and declared expansion before reading entries.
-    const maxArchiveBytes=25*1024*1024,maxEntryBytes=12*1024*1024,maxExpandedBytes=60*1024*1024,maxEntries=500;
-    if(file.size>maxArchiveBytes)throw new Error('Архив слишком большой для безопасного чтения в браузере (лимит 25 МБ).');
-    const JSZip=await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js','JSZip');
-    const archive=await JSZip.loadAsync(await file.arrayBuffer());
-    const entries=Object.values(archive.files).filter(entry=>!entry.dir);
-    if(entries.length>maxEntries)throw new Error('В архиве слишком много файлов (лимит 500).');
-    let expandedBytes=0;
-    for(const entry of entries){
-      const size=entry._data?.uncompressedSize;
-      if(!Number.isSafeInteger(size)||size<0)throw new Error('Не удалось проверить размер содержимого архива.');
-      if(size>maxEntryBytes)throw new Error('В архиве найден слишком большой файл (лимит 12 МБ на элемент).');
-      expandedBytes+=size;
-      if(expandedBytes>maxExpandedBytes)throw new Error('Распакованный архив превышает безопасный лимит 60 МБ.');
-    }
+    // Validate compressed and expanded sizes before reading archive entries.
+    const archive=await validateZipAttachment(file);
     const xmlText=async path=>{const entry=archive.file(path);return entry?entry.async('text'):null;};
     const parseXml=value=>{const doc=new DOMParser().parseFromString(value,'application/xml');if(doc.getElementsByTagName('parsererror').length)throw new Error('В архиве найден повреждённый XML');return doc;};
     const resolveArchivePath=(base,href)=>{let decoded=decodeURIComponent(String(href||'').split(/[?#]/)[0]);while(decoded.startsWith('/'))decoded=decoded.slice(1);const stack=[];for(const part of (base+decoded).split('/')){if(!part||part==='.')continue;if(part==='..')stack.pop();else stack.push(part);}return stack.join('/')};
@@ -1616,10 +1621,13 @@ async function extractAttachmentText(item){
     return extracted||'В файле не найден извлекаемый текст.';
   }
   if(/\.docx$/i.test(name)||type.includes('wordprocessingml')){
+    await validateZipAttachment(file);
     const mammoth=await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js','mammoth');
     const result=await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});return String(result.value||'').slice(0,16000);
   }
   if(/\.(xlsx|xls)$/i.test(name)||type.includes('spreadsheet')){
+    if(file.size>25*1024*1024)throw new Error('Таблица больше 25 МБ: браузерное чтение ограничено ради памяти устройства.');
+    if(/\.xlsx$/i.test(name)||type.includes('openxmlformats-officedocument.spreadsheetml'))await validateZipAttachment(file);
     const XLSX=await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js','XLSX');
     const book=XLSX.read(await file.arrayBuffer(),{type:'array'});
     return book.SheetNames.slice(0,6).map(sheet=>'[Лист: '+sheet+']\n'+XLSX.utils.sheet_to_csv(book.Sheets[sheet])).join('\n').slice(0,16000);
