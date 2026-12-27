@@ -1461,7 +1461,18 @@ let localTranscriber=null;
 async function transcribeAttachment(file){
   if(!localTranscriber && !window.confirm('Для расшифровки загрузить бесплатную модель Whisper? Потребуется интернет, место и память устройства. Аудио обрабатывается в браузере.'))return 'Аудиофайл прикреплён. Расшифровка отменена.';
   if(file.size>40*1024*1024)return 'Аудиофайл прикреплён. Для локальной расшифровки выбери файл до 40 МБ.';
+  let metadataUrl=null;
   try{
+    // Check duration from media metadata before decoding the entire file into RAM.
+    metadataUrl=URL.createObjectURL(file);
+    const duration=await new Promise((resolve,reject)=>{
+      const audio=document.createElement('audio');
+      audio.preload='metadata';
+      audio.onloadedmetadata=()=>{const value=audio.duration;audio.removeAttribute('src');audio.load();Number.isFinite(value)?resolve(value):reject(new Error('Не удалось определить длительность аудио'));};
+      audio.onerror=()=>reject(new Error('Не удалось прочитать аудиофайл'));
+      audio.src=metadataUrl;
+    });
+    if(duration>120)return 'Аудиофайл прикреплён. Для этого режима выбери запись до 2 минут.';
     const AC=window.AudioContext||window.webkitAudioContext;
     if(!AC)throw new Error('Web Audio недоступен');
     const ctx=new AC();let decoded;
@@ -1478,6 +1489,7 @@ async function transcribeAttachment(file){
     const result=await localTranscriber(mono.getChannelData(0),{language:'russian',task:'transcribe',chunk_length_s:30,stride_length_s:5});
     return 'Расшифровка аудио:\n'+String(result.text||'Речь не распознана.').slice(0,16000);
   }catch(error){localTranscriber=null;console.warn('Local audio transcription failed',error);return 'Аудиофайл прикреплён, но расшифровка не удалась. Проверь интернет, свободную память и формат записи.';}
+  finally{if(metadataUrl)URL.revokeObjectURL(metadataUrl);}
 }
 let localCaptioner=null;
 async function describeAttachmentImage(file){
@@ -1590,7 +1602,8 @@ async function extractAttachmentText(item){
     return 'Текст на изображении: '+(ocr||'не найден или не распознан.')+'\n'+caption;
   }
   if(type.startsWith('audio/')||/\.(mp3|wav|m4a|ogg|webm|aac|flac)$/i.test(name))return await transcribeAttachment(file);
-  if(type.startsWith('video/'))return 'Видеофайл прикреплён. Автоматический анализ сцен пока не подключён.';
+  if(type.startsWith('video/'))return 'Видеофайл прикреплён. В этой версии Катарина не анализирует видеоряд и звук видео. Для анализа речи извлеки аудиодорожку в отдельный файл; для текста пришли субтитры.';
+  if(/\.(doc|ppt)$/i.test(name))return 'Файл прикреплён. Старый формат '+(name.endsWith('.doc')?'DOC':'PPT')+' пока не читается. Сохрани его как DOCX или PPTX и прикрепи повторно.';
   return 'Файл прикреплён. Извлечение содержимого этого формата пока не подключено.';
 }
 async function prepareAttachments(){
