@@ -118,10 +118,10 @@ test('speech boundary callbacks ignore superseded utterances', () => {
 
 test('EPUB, PPTX and ODT attachments use bounded local ZIP text extraction', () => {
   const html = read('index.html');
-  assert.match(html, /\/(?:epub\|pptx\|odt)\$/);
-  assert.match(html, /jszip\/3\.10\.1/);
-  assert.match(html, /META-INF\/container\.xml/);
-  assert.match(html, /ppt\\\/slides\\\/slide\\d\+\\\.xml/);
-  assert.match(html, /content\.xml/);
-  assert.match(html, /slice\(0,16000\)/);
+  assert.ok(html.includes('if(/\\\\.(epub|pptx|odt)$/i.test(name))'));
+  assert.ok(html.includes('jszip/3.10.1'));
+  assert.ok(html.includes('META-INF/container.xml'));
+  assert.ok(html.includes('ppt\\\\/slides\\\\/slide\\\\d+\\\\.xml'));
+  assert.ok(html.includes('content.xml'));
+  assert.ok(html.includes('slice(0,16000)'));
 });
