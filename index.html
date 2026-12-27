@@ -402,6 +402,22 @@ function saveLocalConversation() {
     localMemoryStatus.textContent = 'Сохраняется только на этом устройстве';
     return true;
   } catch (error) {
+    const quotaExceeded = error?.name === 'QuotaExceededError' || error?.code === 22 || error?.code === 1014;
+    if (quotaExceeded) {
+      // Preserve the newest part of the conversation when browser storage is nearly full.
+      for (const limit of [20, 10]) {
+        try {
+          localStorage.setItem(LOCAL_MEMORY_KEY, JSON.stringify(conversationMemory.slice(-limit)));
+          localMemoryStatus.textContent = 'Мало места в памяти браузера: сохранены последние ' + Math.min(limit, conversationMemory.length) + ' сообщений';
+          return true;
+        } catch (retryError) {
+          if (!(retryError?.name === 'QuotaExceededError' || retryError?.code === 22 || retryError?.code === 1014)) {
+            console.warn('Katarina local memory retry failed:', retryError);
+            break;
+          }
+        }
+      }
+    }
     localMemoryStatus.textContent = 'Не удалось сохранить память браузера';
     console.warn('Katarina local memory save failed:', error);
     return false;
