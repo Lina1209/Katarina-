@@ -270,3 +270,20 @@ test('EPUB chapter paths cannot escape the archive root or use external URLs', (
   assert.ok(extract.includes("resolveArchivePath('',rootfileRaw)"));
   assert.ok(extract.includes("Недопустимый путь к package.opf в EPUB"));
 });
+
+
+test('EPUB archive path resolver rejects single backslashes and malformed encodings at runtime', () => {
+  const html = read('index.html');
+  const match = html.match(/const resolveArchivePath=\(base,href\)=>\{[\s\S]*?\};\s*const textFromXml=/);
+  assert.ok(match, 'expected the actual EPUB path resolver');
+  const declaration = match[0].replace(/;\s*const textFromXml=$/, ';').replace('const resolveArchivePath=', 'globalThis.resolveArchivePath=');
+  const context = {};
+  vm.runInNewContext(declaration, context);
+  const resolve = context.resolveArchivePath;
+  assert.equal(resolve('OPS/Text', 'chapter%201.xhtml'), 'OPS/Text/chapter 1.xhtml');
+  assert.equal(resolve('OPS/Text', '../Images/cover.png'), 'OPS/Images/cover.png');
+  assert.throws(() => resolve('', '../outside.opf'), /выходит за пределы/);
+  assert.throws(() => resolve('', 'folder\\\\secret.opf'), /Недопустимый путь/);
+  assert.throws(() => resolve('', '%E0%A4%A'), URIError);
+  assert.throws(() => resolve('', 'https://example.com/book.opf'), /Недопустимый путь/);
+});
