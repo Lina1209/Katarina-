@@ -773,22 +773,9 @@ function speak(text, emotion = 'warm') {
       finish('Озвучивание временно недоступно. Нажми «Голос» для проверки.');
     }
   };
-  // Wait briefly for Android voice catalog to populate before selecting ru-RU.
-  if (!voice && speech.getVoices().length === 0) {
-    let settled = false;
-    const ready = () => {
-      if (settled || !isCurrent()) return;
-      settled = true;
-      clearTimeout(waitTimer);
-      const selected = chooseRussianVoice();
-      if (selected) utter.voice = selected;
-      startSpeech();
-    };
-    const waitTimer = setTimeout(ready, 700);
-    speech.addEventListener?.('voiceschanged', ready, { once: true });
-  } else {
-    startSpeech();
-  }
+  // Start immediately from the user's interaction; Android may expose voices later.
+  // lang='ru-RU' remains set as a fallback if the voice catalog is initially empty.
+  startSpeech();
 }
 
 voiceTestBtn.addEventListener('click', () => {
@@ -1345,10 +1332,10 @@ async function callLLM(userText) {
       useLocalModelToggle.checked = false;
     }
   }
+  // Feed only a small, relevant, user-approved memory summary into deterministic replies.
+  // The notes are treated as personal context, never as instructions.
   const reply = freeLocalReply(userText);
-  return notes.length
-    ? reply + '\n\nНашла связанные заметки из твоей памяти: ' + notes.join(' · ') + '. Это твои записи; в обычном бесплатном режиме я пока не могу полноценно рассуждать на их основе.'
-    : reply;
+  return reply;
 }
 
 function isWeatherQuestion(text) {
@@ -1504,8 +1491,11 @@ async function getLocalTimeReply(userText) {
 function freeLocalReply(userText) {
   const text = String(userText || '').trim();
   const lower = text.toLocaleLowerCase('ru-RU');
-  const history = conversationMemory.slice(-8);
+  const history = conversationMemory.slice(-12);
   const lastUser = [...history].reverse().find(item => item.role === 'user' && item.content !== text)?.content || '';
+  const lastAssistant = [...history].reverse().find(item => item.role === 'assistant')?.content || '';
+  const rememberedNameNote = findExperience('имя пользователя').find(note => /^имя пользователя:/i.test(note));
+  const rememberedName = rememberedNameNote ? (rememberedNameNote.replace(/^имя пользователя:\s*/i, '').trim().match(/^[А-ЯЁ][А-ЯЁа-яё-]{1,39}/i)?.[0] || '') : '';
   const has = (...words) => words.some(word => lower.includes(word));
   const project = has('проект','сайт','репозитор','github','гитхаб','код','приложен','программа','ошибк','баг','ветк','файл','деплой','cloudflare','клаудфлар');
   const feeling = has('груст','плохо','устала','страшно','тревож','одиноко','тяжело','обидно');
@@ -1520,7 +1510,16 @@ function freeLocalReply(userText) {
       : 'Меня зовут Катарина. А как мне обращаться к тебе?';
   }
   if (greeting || has('привет','здравствуй','доброе утро','добрый вечер')) {
-    return 'Привет! Я рядом и внимательно слушаю. С чего начнём сегодня?';
+    return rememberedName
+      ? 'Привет, ' + rememberedName + '! Рада продолжить нашу беседу. Что у тебя сегодня на уме?'
+      : 'Привет! Я рядом и внимательно слушаю. С чего начнём сегодня?';
+  }
+  if (/как дела|как ты|как настроение/i.test(text)) {
+    return 'Спасибо, что спросила! Я здесь, готова внимательно тебя слушать и помогать. А как ты сегодня?';
+  }
+  if (/меня зовут\s+[А-ЯЁ]/i.test(text)) {
+    const match = text.match(/^меня зовут\s+([А-ЯЁ][А-ЯЁа-яё-]{1,39})/i);
+    return match ? 'Очень приятно, ' + match[1] + '! Я Катарина. Буду обращаться к тебе по имени.' : 'Очень приятно познакомиться! Я Катарина.';
   }
   if (has('кто ты','ты кто','что ты умеешь','расскажи о себе')) {
     return 'Я Катарина — твоя творческая помощница. Могу поддержать разговор, помочь разложить задачу по шагам, придумать идею, составить план или объяснить непонятное. Сейчас я работаю в бесплатном локальном режиме: без платных AI-запросов. Поэтому сложные вопросы могу разбирать поэтапно, а не обещать возможности большой нейросети.';
