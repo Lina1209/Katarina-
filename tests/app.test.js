@@ -23,14 +23,14 @@ test('all inline JavaScript in the main page parses', () => {
     .filter((source) => source.trim());
   assert.ok(scripts.length > 0, 'expected at least one inline script');
   for (const [index, source] of scripts.entries()) {
-    assert.doesNotThrow(() => new vm.Script(source, { filename: \`index-inline-\${index + 1}.js\` }));
+    assert.doesNotThrow(() => new vm.Script(source, { filename: 'index-inline-' + (index + 1) + '.js' }));
   }
 });
 
 test('required chat controls and accessibility labels exist', () => {
   const html = read('index.html');
   for (const selector of ['id="messages"', 'id="input"', 'id="send"', 'id="mic"', 'id="attachmentInput"', 'id="skinSelect"', 'id="reduceMotion"']) {
-    assert.ok(html.includes(selector), \`missing \${selector}\`);
+    assert.ok(html.includes(selector), 'missing ' + selector);
   }
   assert.match(html, /role="log"/);
   assert.match(html, /aria-label="Голосовой ввод"/);
