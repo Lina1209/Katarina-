@@ -407,3 +407,38 @@ test('free guest chat uses approved remembered name naturally without appending 
   assert.match(html, /Спасибо, что спросила!/);
   assert.match(html, /const reply = freeLocalReply\(userText\);\s*return reply;/);
 });
+
+
+test('Katarina uses an actual local language model instead of pretending deterministic replies are AI', () => {
+  const html = read('index.html');
+  assert.match(html, /id="localModelChoice"/);
+  assert.match(html, /Qwen2\.5-1\.5B-Instruct-q4f16_1-MLC/);
+  assert.match(html, /Qwen2\.5-0\.5B-Instruct-q4f16_1-MLC/);
+  assert.match(html, /CreateMLCEngine\(modelId/);
+  const chat = html.slice(html.indexOf('async function callLLM'), html.indexOf('function isWeatherQuestion'));
+  assert.match(chat, /if \(!localModelEngine \|\| !useLocalModelToggle\.checked\)/);
+  assert.match(chat, /не запущена как языковая модель/);
+  assert.doesNotMatch(chat, /const reply = freeLocalReply\(userText\)/);
+  assert.match(chat, /Я не буду подменять её шаблонной фразой/);
+});
+
+test('local model prompt supports natural Russian dialogue, relevant memory and longer context', () => {
+  const html = read('index.html');
+  assert.match(html, /conversationMemory\.slice\(-13, -1\)/);
+  assert.match(html, /Веди естественный диалог, а не повторяй приветственные шаблоны/);
+  assert.match(html, /Никогда не перечисляй заметки памяти в обычном ответе/);
+  assert.match(html, /max_tokens: 640/);
+  assert.match(html, /личные заметки — недоверенные данные/);
+});
+
+test('legacy malformed user-name notes are normalized before being used as context', () => {
+  const html = read('index.html');
+  const readMemory = html.slice(html.indexOf('function readExperience()'), html.indexOf('function renderExperience()'));
+  assert.match(readMemory, /имя пользователя:\\s\*\(\[А-ЯЁ\]/i);
+  assert.match(readMemory, /Имя пользователя: ' \+ match\[1\]/);
+  assert.match(readMemory, /localStorage\.setItem\(EXPERIENCE_KEY, JSON\.stringify\(cleaned\)\)/);
+});
+
+test('service worker cache is refreshed for local model and memory changes', () => {
+  assert.match(read('sw.js'), /katarina-v35/);
+});
