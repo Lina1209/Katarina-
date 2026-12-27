@@ -224,6 +224,7 @@
   @media (max-height:500px) and (max-width:720px) {
     .avatar-wrap { width:52px; height:52px; }
   }
+  :focus-visible { outline:2px solid var(--gold); outline-offset:3px; }
 </style>
 </head>
 <body>
@@ -235,7 +236,7 @@
     </video>
     <img id="avatarFallback" src="katarina-avatar.jpg" alt="Катарина" hidden>
   </div>
-  <div class="status" id="status">Слушаю…</div>
+  <div class="status" id="status" role="status" aria-live="polite">Слушаю…</div>
   <label class="skin-picker">Скин
     <select id="skinSelect">
       <option value="studio">Мастерская</option>
@@ -249,7 +250,7 @@
 </div>
 
 <div class="chat-col">
-  <div class="messages" id="messages"></div>
+  <div class="messages" id="messages" role="log" aria-label="Переписка с Катариной" aria-live="polite"></div>
   <details class="memory-panel" id="memoryPanel">
     <summary>Личная память между устройствами · по желанию</summary>
     <div class="memory-body">
@@ -362,8 +363,8 @@
   </div>
   <div id="attachmentList" class="attachment-list" aria-live="polite" hidden></div>
   <div class="input-row">
-    <input id="input" placeholder="Напиши или скажи Катарине…" autocomplete="off">
-    <button id="mic" title="Голосовой ввод">🎤</button>
+    <input id="input" aria-label="Сообщение Катарине" placeholder="Напиши или скажи Катарине…" autocomplete="off">
+    <button id="mic" title="Голосовой ввод" aria-label="Голосовой ввод">🎤</button>
     <button id="send">Отправить</button>
   </div>
 </div>
@@ -1643,7 +1644,7 @@ micBtn.addEventListener('click', () => {
 });
 
 sendBtn.addEventListener('click', () => handleSend());
-input.addEventListener('keydown', e => { if (e.key === 'Enter') handleSend(); });
+input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && !e.repeat) { e.preventDefault(); handleSend(); } });
 
 // Skin preference is independent of conversation memory.
 const skinSelect = document.getElementById('skinSelect');
