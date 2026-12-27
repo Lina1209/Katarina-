@@ -41,15 +41,17 @@
     border: 3px solid var(--avatar-color, var(--gold));
     box-shadow: var(--avatar-glow, 0 0 50px rgba(196,165,116,0.4));
     position: relative;
-    animation: float 6s ease-in-out infinite;
-    transition: filter 0.4s, transform 0.3s;
+    animation: avatarBreath 5.2s ease-in-out infinite;
+    transition: filter 0.4s, transform 0.3s, box-shadow 0.5s;
   }
   .avatar-wrap video, .avatar-wrap img {
     width: 100%;
     height: 100%;
     object-fit: cover;
   }
-  .avatar-wrap.speaking { animation: speakPulse 0.4s ease-in-out infinite alternate; }
+  .avatar-wrap.speaking { animation: speakPulse 0.4s ease-in-out infinite alternate; box-shadow:0 0 72px color-mix(in srgb, var(--avatar-color) 72%, transparent); }
+  .avatar-wrap.listening { animation: avatarBreath 3s ease-in-out infinite; }
+  @keyframes avatarBreath { 0%,100% { transform:translateY(0) scale(1); } 50% { transform:translateY(-3px) scale(1.018); } }
   .avatar-wrap.happy { filter: brightness(1.1) saturate(1.15); }
   .avatar-wrap.thinking { filter: hue-rotate(15deg) brightness(0.95); }
   .avatar-wrap.listening { filter: brightness(1.05); box-shadow: 0 0 60px rgba(196,165,116,0.6); }
