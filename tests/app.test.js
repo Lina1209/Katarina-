@@ -448,5 +448,5 @@ test('legacy malformed user-name notes are normalized before being used as conte
 });
 
 test('service worker cache is refreshed for local model and memory changes', () => {
-  assert.match(read('sw.js'), /katarina-v35/);
+  assert.match(read('sw.js'), /katarina-v36/);
 });
