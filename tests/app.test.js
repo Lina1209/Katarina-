@@ -256,3 +256,13 @@ test('office archives and large PDF inputs are bounded before parsing', () => {
   assert.match(extract, /if\(\/\\\.xlsx\$\/i\.test\(name\)\|\|type\.includes\('openxmlformats-officedocument\.spreadsheetml'\)\)await validateZipAttachment\(file\)/);
   assert.match(extract, /if\(file\.size>25\*1024\*1024\).*?Таблица больше 25 МБ/s);
 });
+
+
+test('EPUB chapter paths cannot escape the archive root or use external URLs', () => {
+  const html = read('index.html');
+  const extract = html.slice(html.indexOf('async function extractAttachmentText(item)'), html.indexOf('async function prepareAttachments'));
+  assert.match(extract, /decoded\.startsWith\('\/'\)/);
+  assert.match(extract, /decoded\.includes\('\\\\\\\\'\)/);
+  assert.match(extract, /\^\[a-z\]\[a-z0-9\+\.\-\]\*:/);
+  assert.match(extract, /if\(!stack\.length\)throw new Error\('Путь EPUB выходит за пределы архива'\)/);
+});
