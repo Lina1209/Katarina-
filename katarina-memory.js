@@ -47,11 +47,26 @@
   function connectClient() {
     if (!window.supabase?.createClient || !validHttpsOrLocal(config.supabaseUrl) ||
         !config.publishableKey || !validHttpsOrLocal(config.apiUrl)) {
+      authSubscription?.unsubscribe?.();
+      authSubscription = null;
+      bundleRequestId += 1;
+      busy = false;
       supabase = null;
+      session = null;
+      bundle = null;
+      renderAuth();
+      renderNotes();
       return false;
     }
     try {
       authSubscription?.unsubscribe?.();
+      authSubscription = null;
+      bundleRequestId += 1;
+      busy = false;
+      session = null;
+      bundle = null;
+      renderAuth();
+      renderNotes();
       supabase = window.supabase.createClient(config.supabaseUrl, config.publishableKey, {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
       });
@@ -67,8 +82,15 @@
       authSubscription = subscription?.data?.subscription || subscription?.subscription || null;
       return true;
     } catch (error) {
+      authSubscription?.unsubscribe?.();
       supabase = null;
       authSubscription = null;
+      bundleRequestId += 1;
+      busy = false;
+      session = null;
+      bundle = null;
+      renderAuth();
+      renderNotes();
       say("Не удалось создать подключение Supabase: " + error.message);
       return false;
     }
