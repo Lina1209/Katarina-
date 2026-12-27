@@ -313,9 +313,20 @@
     }
   }
 
+  function getContextNotes(query = "") {
+    if (!session?.access_token || bundle?.assistant_id !== "katarina" || bundle.enabled !== true || !Array.isArray(bundle.notes)) return [];
+    const notes = bundle.notes.filter(note => typeof note?.content === "string").map(note => note.content.trim()).filter(Boolean);
+    if (!notes.length) return [];
+    if (/мои заметки|сохран[её]нн.*заметк|что ты помнишь|свой опыт/i.test(String(query))) return notes.slice(-8);
+    const words = String(query).toLocaleLowerCase("ru-RU").match(/[a-zа-яё0-9-]{5,}/gi) || [];
+    if (!words.length) return [];
+    return notes.filter(note => words.some(word => note.toLocaleLowerCase("ru-RU").includes(word))).slice(-5);
+  }
+
   window.KATARINA_AUTH = {
     isSignedIn: () => !!session?.access_token,
     isReady: () => !!session?.access_token && bundle?.assistant_id === "katarina",
+    getContextNotes,
     async chat(message, history = []) {
       if (!this.isReady()) throw new Error("Защищённая память Катарины ещё не подключена на сервере.");
       const response = await fetch(apiBase() + "/api/chat", {
