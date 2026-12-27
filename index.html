@@ -1511,7 +1511,7 @@ async function extractAttachmentText(item){
     const archive=await JSZip.loadAsync(await file.arrayBuffer());
     const xmlText=async path=>{const entry=archive.file(path);return entry?entry.async('text'):null;};
     const parseXml=value=>{const doc=new DOMParser().parseFromString(value,'application/xml');if(doc.getElementsByTagName('parsererror').length)throw new Error('В архиве найден повреждённый XML');return doc;};
-    const resolveArchivePath=(base,href)=>{const decoded=decodeURIComponent(String(href||'').split(/[?#]/)[0]).replace(/^\\/+/,''),stack=[];for(const part of (base+decoded).split('/')){if(!part||part==='.')continue;if(part==='..')stack.pop();else stack.push(part);}return stack.join('/')};
+    const resolveArchivePath=(base,href)=>{let decoded=decodeURIComponent(String(href||'').split(/[?#]/)[0]);while(decoded.startsWith('/'))decoded=decoded.slice(1);const stack=[];for(const part of (base+decoded).split('/')){if(!part||part==='.')continue;if(part==='..')stack.pop();else stack.push(part);}return stack.join('/')};
     const textFromXml=xml=>Array.from(xml.getElementsByTagName('*')).filter(node=>node.children.length===0).map(node=>node.textContent||'').join(' ').replace(/\s+/g,' ').trim();
     let parts=[];
     if(name.endsWith('.epub')){
