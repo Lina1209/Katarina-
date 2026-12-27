@@ -1543,6 +1543,7 @@ async function validateZipAttachment(file){
 async function extractAttachmentText(item){
   const file=item.file,type=file.type||'',name=file.name.toLowerCase();
   if(type.startsWith('text/')||/\.(txt|md|csv|json|rtf|xml|html)$/i.test(name)){
+    if(file.size>10*1024*1024)return 'Текстовый файл больше 10 МБ: чтение остановлено, чтобы не перегружать память браузера.';
     let value=await file.text();
     if(/\.rtf$/i.test(name)||type==='application/rtf')value=value.replace(/\\'[0-9a-f]{2}/gi,' ').replace(/\\[a-z]+-?\d* ?/gi,' ').replace(/[{}]/g,' ');
     return value.slice(0,16000);
@@ -1552,7 +1553,8 @@ async function extractAttachmentText(item){
     const pdfjs=await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js','pdfjsLib');
     pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     const loadingTask=pdfjs.getDocument({data:await file.arrayBuffer()});
-    const doc=await loadingTask.promise;
+    let doc;
+    try{doc=await loadingTask.promise;}catch(error){try{await loadingTask.destroy();}catch(cleanupError){console.warn('PDF loading cleanup failed:',cleanupError);}throw error;}
     try{
       let out='';
       for(let p=1;p<=Math.min(doc.numPages,10);p++){const page=await doc.getPage(p),content=await page.getTextContent();out+='\n[Страница '+p+']\n'+content.items.map(x=>x.str).join(' ')+'\n';if(out.length>16000)break;}
@@ -1635,6 +1637,7 @@ async function extractAttachmentText(item){
     return book.SheetNames.slice(0,6).map(sheet=>'[Лист: '+sheet+']\n'+XLSX.utils.sheet_to_csv(book.Sheets[sheet])).join('\n').slice(0,16000);
   }
   if(type.startsWith('image/')){
+    if(file.size>15*1024*1024)return 'Изображение больше 15 МБ: OCR и описание пропущены, чтобы не перегружать память устройства.';
     let ocr='';
     try{const Tesseract=await loadScriptOnce('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js','Tesseract');const result=await Tesseract.recognize(file,'rus+eng');ocr=String(result.data.text||'').trim().slice(0,10000);}catch(error){console.warn('Image OCR failed',error);}
     const caption=await describeAttachmentImage(file);
