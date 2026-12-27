@@ -187,7 +187,7 @@ test('service worker waits for cache writes and keeps cache failures non-fatal',
   assert.match(source, /async function cacheSuccessfulResponse\(request, response\)/);
   assert.match(source, /await cache\.put\(request, response\.clone\(\)\)/);
   assert.match(source, /catch \(error\) \{[\s\S]*?Katarina cache update failed/);
-  assert.match(source, /\.then\(async response => \{\s*await cacheSuccessfulResponse\(request, response\)/);
+  assert.match(source, /\.then\(async response => \{\s*if \(response\.status >= 500\)/);\n  assert.equal((source.match(/await cacheSuccessfulResponse\(request, response\)/g) || []).length, 2);
   assert.doesNotMatch(source, /caches\.open\(CACHE\)\.then\(cache => cache\.put/);
 });
 
