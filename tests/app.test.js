@@ -114,3 +114,14 @@ test('speech boundary callbacks ignore superseded utterances', () => {
   const html = read('index.html');
   assert.match(html, /activeUtterance !== utter \|\| !isSpeaking/);
 });
+
+
+test('EPUB, PPTX and ODT attachments use bounded local ZIP text extraction', () => {
+  const html = read('index.html');
+  assert.match(html, /\/(?:epub\|pptx\|odt)\$/);
+  assert.match(html, /jszip\/3\.10\.1/);
+  assert.match(html, /META-INF\/container\.xml/);
+  assert.match(html, /ppt\\\/slides\\\/slide\\d\+\\\.xml/);
+  assert.match(html, /content\.xml/);
+  assert.match(html, /slice\(0,16000\)/);
+});
