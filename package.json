@@ -4,7 +4,8 @@
   "description": "Катарина — творческий ИИ-агент",
   "main": "electron-main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "test": "node --test"
   },
   "devDependencies": {
     "electron": "^28.0.0"
