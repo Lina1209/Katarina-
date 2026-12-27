@@ -660,6 +660,8 @@ function speak(text, emotion = 'warm') {
 const LOCAL_MODEL_ID = 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC';
 let localModelEngine = null;
 let localModelModulePromise = null;
+let localModelLoadId = 0;
+let localModelLoading = false;
 const localModelStatus = document.getElementById('localModelStatus');
 const loadLocalModelButton = document.getElementById('loadLocalModel');
 const checkLocalModelButton = document.getElementById('checkLocalModel');
@@ -689,30 +691,46 @@ async function loadLocalModel() {
     useLocalModelToggle.disabled = false;
     return;
   }
+  if (localModelLoading) {
+    localModelStatus.textContent = 'Загрузка уже выполняется. Можно нажать «Остановить», чтобы выгрузить модель сразу после завершения текущей загрузки.';
+    return;
+  }
+  const loadId = ++localModelLoadId;
+  localModelLoading = true;
   loadLocalModelButton.disabled = true;
   checkLocalModelButton.disabled = true;
+  stopLocalModelButton.disabled = false;
   localModelStatus.textContent = 'Проверяю поддержку WebGPU…';
   try {
-    if (!await checkLocalModelSupport()) return;
+    if (!await checkLocalModelSupport() || loadId !== localModelLoadId) return;
     localModelStatus.textContent = 'Подключаю движок. Затем браузер загрузит файлы модели; размер может быть значительным.';
     localModelModulePromise ||= import('https://esm.run/@mlc-ai/web-llm@0.2.89');
     const webllm = await localModelModulePromise;
+    if (loadId !== localModelLoadId) return;
     localModelStatus.textContent = 'Загружаю небольшую модель Qwen 0.5B… Не закрывай страницу. Первый запуск может занять время и трафик.';
-    localModelEngine = await webllm.CreateMLCEngine(LOCAL_MODEL_ID, {
+    const engine = await webllm.CreateMLCEngine(LOCAL_MODEL_ID, {
       initProgressCallback: (progress) => {
-        localModelStatus.textContent = progress?.text || 'Инициализация модели…';
+        if (loadId === localModelLoadId) localModelStatus.textContent = progress?.text || 'Инициализация модели…';
       }
     });
+    if (loadId !== localModelLoadId) {
+      try { await engine.unload(); } catch (error) { console.warn('Canceled local model cleanup failed:', error); }
+      return;
+    }
+    localModelEngine = engine;
     useLocalModelToggle.disabled = false;
     useLocalModelToggle.checked = true;
     localModelStatus.textContent = 'Модель готова. Включено использование для новых ответов; при желании можно выключить переключатель.';
   } catch (error) {
+    if (loadId !== localModelLoadId) return;
     localModelEngine = null;
     console.warn('Katarina local model load failed:', error);
     localModelStatus.textContent = 'Не удалось загрузить модель: ' + (error?.message || 'неизвестная ошибка') + '. Можно продолжать обычный бесплатный чат.';
   } finally {
+    localModelLoading = false;
     loadLocalModelButton.disabled = false;
     checkLocalModelButton.disabled = false;
+    stopLocalModelButton.disabled = !localModelEngine;
   }
 }
 
@@ -1131,15 +1149,22 @@ loadLocalModelButton.addEventListener('click', loadLocalModel);
 stopLocalModelButton.addEventListener('click', async () => {
   stopLocalModelButton.disabled = true;
   useLocalModelToggle.checked = false;
+  localModelLoadId += 1;
   try {
-    if (localModelEngine) await localModelEngine.unload();
-    localModelEngine = null;
-    localModelStatus.textContent = 'Модель остановлена, ресурсы графического процессора освобождены. Для нового запуска нажми «Загрузить модель».';
+    if (localModelEngine) {
+      await localModelEngine.unload();
+      localModelEngine = null;
+      localModelStatus.textContent = 'Модель остановлена, ресурсы графического процессора освобождены. Для нового запуска нажми «Загрузить модель».';
+    } else if (localModelLoading) {
+      localModelStatus.textContent = 'Остановка запрошена. Текущую загрузку браузер не может прервать; модель будет выгружена сразу после её завершения.';
+    } else {
+      localModelStatus.textContent = 'Модель не загружена.';
+    }
   } catch (error) {
     console.warn('Katarina local model unload failed:', error);
     localModelStatus.textContent = 'Не удалось корректно остановить модель. Закрой или перезагрузи вкладку, чтобы освободить ресурсы.';
   } finally {
-    stopLocalModelButton.disabled = false;
+    if (!localModelLoading) stopLocalModelButton.disabled = !localModelEngine;
   }
 });
 useLocalModelToggle.addEventListener('change', () => {
