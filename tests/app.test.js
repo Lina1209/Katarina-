@@ -190,3 +190,16 @@ test('service worker waits for cache writes and keeps cache failures non-fatal',
   assert.match(source, /\.then\(async response => \{\s*await cacheSuccessfulResponse\(request, response\)/);
   assert.doesNotMatch(source, /caches\.open\(CACHE\)\.then\(cache => cache\.put/);
 });
+
+
+test('user message is recorded before slow attachment parsing begins', () => {
+  const html = read('index.html');
+  const send = html.slice(html.indexOf('async function handleSend(text)'), html.indexOf('// Голосовой ввод'));
+  const record = send.indexOf("addMessage(originalText || 'Посмотри, пожалуйста, прикреплённые материалы.', 'user')");
+  const parse = send.indexOf('await prepareAttachments(attachmentsToSend)');
+  assert.ok(record >= 0 && parse > record, 'the original message must be recorded before attachment parsing');
+  assert.match(send, /let userMessageRecorded=false;/);
+  assert.match(send, /if\(originalText && !userMessageRecorded && !input\.value\)input\.value=originalText/);
+  assert.match(send, /Сами файлы не сохраняются в истории беседы/);
+  assert.doesNotMatch(send, /addMessage\(originalText \|\| 'Посмотри, пожалуйста, прикреплённые материалы\.', 'user'\);[\s\S]*?await prepareAttachments[\s\S]*?addMessage\(originalText \|\|/);
+});
