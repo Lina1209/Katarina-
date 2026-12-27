@@ -18,19 +18,19 @@ test('package and PWA manifest are valid JSON with expected entry points', () =>
 
 test('all inline JavaScript in the main page parses', () => {
   const html = read('index.html');
-  const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)]
+  const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
     .map((match) => match[1])
     .filter((source) => source.trim());
   assert.ok(scripts.length > 0, 'expected at least one inline script');
   for (const [index, source] of scripts.entries()) {
-    assert.doesNotThrow(() => new vm.Script(source, { filename: `index-inline-${index + 1}.js` }));
+    assert.doesNotThrow(() => new vm.Script(source, { filename: \`index-inline-\${index + 1}.js\` }));
   }
 });
 
 test('required chat controls and accessibility labels exist', () => {
   const html = read('index.html');
   for (const selector of ['id="messages"', 'id="input"', 'id="send"', 'id="mic"', 'id="attachmentInput"', 'id="skinSelect"', 'id="reduceMotion"']) {
-    assert.ok(html.includes(selector), `missing ${selector}`);
+    assert.ok(html.includes(selector), \`missing \${selector}\`);
   }
   assert.match(html, /role="log"/);
   assert.match(html, /aria-label="Голосовой ввод"/);
@@ -43,7 +43,7 @@ test('service worker and memory module JavaScript parse', () => {
 
 test('Electron window keeps renderer isolation enabled', () => {
   const source = read('electron-main.js');
-  assert.match(source, /nodeIntegration:\\s*false/);
-  assert.match(source, /contextIsolation:\\s*true/);
+  assert.match(source, /nodeIntegration:\s*false/);
+  assert.match(source, /contextIsolation:\s*true/);
   assert.doesNotThrow(() => new vm.Script(source, { filename: 'electron-main.js' }));
 });
