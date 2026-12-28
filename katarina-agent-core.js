@@ -78,12 +78,15 @@
       const lower = String(text || "").toLowerCase();
       const skills = this.registry.list().filter(s => s.status === "active" && s.keywords);
       for (const s of skills) {
-        if (s.keywords.some(k => lower.includes(k))) return s.id;
+        if (s.keywords && s.keywords.some(k => lower.includes(k))) return s.id;
       }
       if (/github|репозитор|аудит|ошибк|баг|код/.test(lower)) return "code-audit";
       if (/план|шаги|как сделать|разработай/.test(lower)) return "planner";
       if (/анализ|сводка|сравни|отчёт/.test(lower)) return "analytics";
       if (/идея|рисунок|палитр|композиция|стиль/.test(lower)) return "creative";
+      if (/фото|изображение|картинк|опиши фото/.test(lower)) return "image";
+      if (/перевед|перевод|translate|на английский|на русский/.test(lower)) return "translate";
+      if (/промпт|prompt|сгенерируй промпт/.test(lower)) return "prompt-gen";
       return "chat";
     }
 
@@ -123,7 +126,10 @@
       if (skillId === "planner") return "Давай разобьём задачу на шаги. Опиши цель — я предложу безопасную последовательность действий.";
       if (skillId === "analytics") return "Готова к анализу. Пришли данные, текст или описание — я выделю ключевые моменты и сделаю сводку.";
       if (skillId === "creative") return "С удовольствием помогу с идеей для работы. Расскажи тему или настроение — предложу палитру, композицию или направление.";
-      return "Я здесь и готова помочь. Можешь поговорить, попросить анализ, план, идею или проверить проект.";
+      if (skillId === "image") return "Могу помочь с изображением. Опиши, что на фото, или пришли файл — я предложу описание, композицию или идеи по обработке.";
+      if (skillId === "translate") return "Готова перевести. Напиши текст и укажи язык (например: «переведи на английский: ...»).";
+      if (skillId === "prompt-gen") return "Могу составить промпт. Опиши тему или стиль — я предложу вариант для генерации изображения или текста.";
+      return "Я здесь и готова помочь. Можешь поговорить, попросить анализ, план, идею, перевод или проверить проект.";
     }
 
     learn(feedback) {
