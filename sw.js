@@ -1,10 +1,10 @@
-const CACHE = 'katarina-v30';
+const CACHE = 'katarina-v37';
 const base = self.registration.scope;
 const CORE_ASSETS = [
   base,
   new URL('index.html', base).href,
   new URL('manifest.json', base).href,
-  new URL('katarina-memory.js?v=2', base).href
+  new URL('katarina-memory.js?v=3', base).href
 ];
 
 self.addEventListener('install', event => {
@@ -23,6 +23,17 @@ self.addEventListener('activate', event => {
   );
 });
 
+async function cacheSuccessfulResponse(request, response) {
+  if (!response || !response.ok) return;
+  try {
+    const cache = await caches.open(CACHE);
+    await cache.put(request, response.clone());
+  } catch (error) {
+    // A cache write failure must not turn a successful network response into an app failure.
+    console.warn('Katarina cache update failed:', error);
+  }
+}
+
 self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET' || !request.url.startsWith(base)) return;
@@ -31,11 +42,12 @@ self.addEventListener('fetch', event => {
   if (request.mode === 'navigate' || new URL(request.url).pathname.endsWith('/index.html')) {
     event.respondWith(
       fetch(request, { cache: 'no-store' })
-        .then(response => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE).then(cache => cache.put(request, copy));
+        .then(async response => {
+          if (response.status >= 500) {
+            const cached = await caches.match(request) || await caches.match(new URL('index.html', base).href);
+            if (cached) return cached;
           }
+          await cacheSuccessfulResponse(request, response);
           return response;
         })
         .catch(() => caches.match(request).then(cached => cached || caches.match(new URL('index.html', base).href)))
@@ -45,11 +57,12 @@ self.addEventListener('fetch', event => {
 
   event.respondWith(
     fetch(request)
-      .then(response => {
-        if (response && response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE).then(cache => cache.put(request, copy));
+      .then(async response => {
+        if (response.status >= 500) {
+          const cached = await caches.match(request);
+          if (cached) return cached;
         }
+        await cacheSuccessfulResponse(request, response);
         return response;
       })
       .catch(() => caches.match(request))
