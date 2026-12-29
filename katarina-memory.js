@@ -15,6 +15,7 @@
   let supabase = null;
   let session = null;
   let bundle = null;
+  let assistantSpaceReady = false;
   let busy = false;
 
   function say(message) {
@@ -54,9 +55,12 @@
     supabase.auth.onAuthStateChange((_event, nextSession) => {
       session = nextSession;
       renderAuth();
-      if (session) loadBundle();
-      else {
+      if (session) {
+        checkAssistantSpace();
+        loadBundle();
+      } else {
         bundle = null;
+        assistantSpaceReady = false;
         renderNotes();
       }
     });
@@ -91,7 +95,12 @@
     }
     session = data.session;
     renderAuth();
-    if (session) await loadBundle();
+    if (session) {
+      await checkAssistantSpace();
+      await loadBundle();
+    } else {
+      assistantSpaceReady = false;
+    }
   }
 
   async function sendLoginLink() {
@@ -110,6 +119,21 @@
       options: { emailRedirectTo: window.location.href.split("#")[0] }
     });
     say(error ? "Не удалось отправить ссылку: " + error.message : "Ссылка для входа отправлена на почту. Открой её на этом устройстве.");
+  }
+
+  async function checkAssistantSpace() {
+    assistantSpaceReady = false;
+    if (!session?.access_token) return false;
+    try {
+      const response = await fetch(apiBase() + "/api/assistant-spaces/status", {
+        headers: { "Authorization": "Bearer " + session.access_token }
+      });
+      const data = await response.json().catch(() => ({}));
+      assistantSpaceReady = response.ok && Array.isArray(data.spaces) && data.spaces.includes("katarina");
+    } catch (error) {
+      console.warn("Katarina assistant-space status unavailable:", error);
+    }
+    return assistantSpaceReady;
   }
 
   async function request(path, options = {}) {
@@ -240,7 +264,7 @@
 
   window.KATARINA_AUTH = {
     isSignedIn: () => !!session?.access_token,
-    isReady: () => !!session?.access_token && bundle?.assistant_id === "katarina",
+    isReady: () => !!session?.access_token && assistantSpaceReady,
     async chat(message, history = []) {
       if (!this.isReady()) throw new Error("Защищённая память Катарины ещё не подключена на сервере.");
       const response = await fetch(apiBase() + "/api/chat", {
