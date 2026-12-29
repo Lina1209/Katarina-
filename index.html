@@ -578,6 +578,10 @@ function speak(text, emotion = 'warm') {
 // Необязательное локальное языковое ядро WebLLM. Никакая модель не загружается без нажатия пользователя.
 const LOCAL_MODEL_ID = 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC';
 let localModelEngine = null;
+window.KatarinaModelState = () => ({
+  loaded: !!localModelEngine,
+  enabled: !!useLocalModelToggle?.checked
+});
 let localModelModulePromise = null;
 const localModelStatus = document.getElementById('localModelStatus');
 const loadLocalModelButton = document.getElementById('loadLocalModel');
