@@ -1074,6 +1074,14 @@ async function callLLM(userText) {
   await new Promise(resolve => setTimeout(resolve, 220));
   const notes = findExperience(userText);
   if (notes.length) return 'Вот сохранённые тобой заметки, связанные с запросом:\n• ' + notes.join('\n• ') + '\nЭто твои записи, а не независимо проверенные факты.';
+  if (window.KatarinaRuntime && typeof window.KatarinaRuntime.respond === 'function') {
+    try {
+      return await window.KatarinaRuntime.respond(userText);
+    } catch (error) {
+      console.warn('Katarina unified runtime failed:', error);
+      localModelStatus.textContent = 'Не удалось выполнить запрос через единый маршрутизатор. Использую ограниченный бесплатный режим.';
+    }
+  }
   if (localModelEngine && useLocalModelToggle.checked) {
     try {
       return await getLocalModelReply(userText);
@@ -1658,6 +1666,7 @@ if ('serviceWorker' in navigator) {
 <script src="katarina-memory-learning.js"></script>
 <script src="katarina-inspector-boost.js"></script>
 <script src="katarina-creative-tools.js"></script>
+<script src="katarina-unified-runtime.js?v=20261229-1"></script>
 <script src="katarina-model-compat-fix.js?v=20261229-2"></script>
 </body>
 </html>
