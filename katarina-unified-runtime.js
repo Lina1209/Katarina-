@@ -63,8 +63,6 @@
     const task = classify(text);
     const exactTools = {
       summary: ["summarize", text],
-      "code-audit": ["smartCodeScan", text],
-      refactor: ["suggestRefactor", text],
       keywords: ["extractKeywords", text],
       "text-analysis": ["analyzeText", text],
       "prompt-gen": ["generatePrompt", text],
@@ -76,12 +74,21 @@
     if (task === "web-search") {
       return "Я распознала запрос на поиск в интернете. Универсальный веб-поиск пока не подключён к моему основному чату, поэтому я не могу честно выдать свежие результаты и источники. Сейчас доступны только отдельные встроенные запросы, например погода и курсы валют.";
     }
+    const containsCode = /```[\\s\\S]*```|\\b(function|const|let|class|import|export|def)\\s+[\\w$]+|<script[\\s>]/i.test(text);
     if (exactTools[task]) {
       const [toolName, input] = exactTools[task];
       const result = runTool(toolName, input);
       if (result) return result;
     }
-    if (task === "translate" || task === "planner" || task === "creative" || task === "chat" || task === "analytics" || task === "code-audit") {
+    if (containsCode && task === "code-audit") {
+      const result = runTool("smartCodeScan", text);
+      if (result) return result;
+    }
+    if (containsCode && task === "refactor") {
+      const result = runTool("suggestRefactor", text);
+      if (result) return result;
+    }
+    if (task === "translate" || task === "planner" || task === "creative" || task === "chat" || task === "analytics" || task === "code-audit" || task === "refactor") {
       try {
         const answer = await modelReply(text, task);
         if (answer) return answer;
