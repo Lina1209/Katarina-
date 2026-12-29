@@ -74,7 +74,7 @@
     if (task === "web-search") {
       return "Я распознала запрос на поиск в интернете. Универсальный веб-поиск пока не подключён к моему основному чату, поэтому я не могу честно выдать свежие результаты и источники. Сейчас доступны только отдельные встроенные запросы, например погода и курсы валют.";
     }
-    const containsCode = /```[\\s\\S]*```|\\b(function|const|let|class|import|export|def)\\s+[\\w$]+|<script[\\s>]/i.test(text);
+    const containsCode = text.includes("```") || /\b(function|const|let|class|import|export|def)\s+[\w$]+|<script[\s>]/i.test(text);
     if (exactTools[task]) {
       const [toolName, input] = exactTools[task];
       const result = runTool(toolName, input);
