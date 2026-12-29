@@ -46,9 +46,8 @@
   });
 
   window.KatarinaAgent.registerTool("modelStatus", () => {
-    const engine = !!window.localModelEngine;
-    const checkbox = document.getElementById("useLocalModel")?.checked;
-    return `Локальная модель: ${engine ? "загружена" : "не загружена"}\nИспользуется для ответов: ${checkbox ? "да" : "нет"}`;
+    const state = window.KatarinaModelState?.() || { loaded: false, enabled: false };
+    return `Локальная модель: ${state.loaded ? "загружена" : "не загружена"}\nИспользуется для ответов: ${state.enabled ? "да" : "нет"}`;
   });
 
   console.log("Skills v2 registered. Total:", window.KatarinaSkills.list().length);
