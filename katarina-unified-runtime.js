@@ -9,7 +9,8 @@
   const has = (text, re) => re.test(norm(text).toLocaleLowerCase("ru-RU"));
 
   function classify(text) {
-    if (has(text, /создай|сгенерируй|нарисуй|сделай.*изображени|генерац.*картин/)) return "image-generation";
+    if (has(text, /сгенерируй промпт|создай промпт|напиши промпт|улучши промпт|промпт для|prompt/)) return "prompt-gen";
+    if (has(text, /создай изображение|сгенерируй изображение|нарисуй|сделай.*изображени|генерац.*картин|создай картинку|сгенерируй картинку/)) return "image-generation";
     if (has(text, /найди в интернете|поищи в интернете|найди источники|свежие новости|что нового сегодня/)) return "web-search";
     if (has(text, /переведи|перевод на|translate/)) return "translate";
     if (has(text, /суммируй|кратко изложи|сделай краткую выжимку/)) return "summary";
@@ -17,7 +18,6 @@
     if (has(text, /рефактор|улучши код|оптимизируй код/)) return "refactor";
     if (has(text, /составь план|план действий|разбей на шаги|пошагово/)) return "planner";
     if (has(text, /ключевые слова|часто встречающиеся слова/)) return "keywords";
-    if (has(text, /промпт|prompt/)) return "prompt-gen";
     if (has(text, /посчитай слова|анализ текста|сколько слов/)) return "text-analysis";
     if (has(text, /статус модели|состояние модели|модель загружена/)) return "model-status";
     return "chat";
@@ -62,6 +62,14 @@
       return "Я распознала запрос на поиск в интернете. Универсальный веб-поиск пока не подключён к моему основному чату, поэтому я не могу честно выдать свежие результаты и источники. Сейчас доступны только отдельные встроенные запросы, например погода и курсы валют.";
     }
     const containsCode = text.includes("```") || /\b(function|const|let|class|import|export|def)\s+[\w$]+|<script[\s>]/i.test(text);
+    if (["translate", "planner", "creative", "chat", "analytics", "code-audit", "refactor", "summary", "prompt-gen"].includes(task)) {
+      try {
+        const answer = await modelReply(text, task);
+        if (answer) return answer;
+      } catch (error) {
+        console.warn("Katarina unified model route failed:", error);
+      }
+    }
     if (exactTools[task]) {
       const [toolName, input] = exactTools[task];
       const result = runTool(toolName, input);
@@ -74,14 +82,6 @@
     if (containsCode && task === "refactor") {
       const result = runTool("suggestRefactor", text);
       if (result) return result;
-    }
-    if (task === "translate" || task === "planner" || task === "creative" || task === "chat" || task === "analytics" || task === "code-audit" || task === "refactor") {
-      try {
-        const answer = await modelReply(text, task);
-        if (answer) return answer;
-      } catch (error) {
-        console.warn("Katarina unified model route failed:", error);
-      }
     }
     if (task === "prompt-gen") {
       const result = runTool("generatePrompt", text);
