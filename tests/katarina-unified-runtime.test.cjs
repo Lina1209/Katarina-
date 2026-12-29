@@ -43,6 +43,24 @@ test("does not pretend that image generation or web search is connected", async 
   assert.match(search, /универсальный веб-поиск пока не подключён/i);
 });
 
+test("prefers authenticated backend chat when the Katarina session is ready", async () => {
+  const calls = [];
+  const window = {
+    KatarinaAgent: { tools: new Map(), memory: [] },
+    KATARINA_AUTH: {
+      isReady: () => true,
+      chat: async (message, history) => { calls.push(["server", message, history.length]); return { reply: "SERVER:" + message }; }
+    },
+    getLocalModelReply: async (message) => { calls.push(["local", message]); return "LOCAL:" + message; },
+    freeLocalReply: (message) => "FALLBACK:" + message
+  };
+  const document = { getElementById: () => ({ checked: true }) };
+  vm.runInNewContext(runtimeSource, { window, document, console });
+  const answer = await window.KatarinaRuntime.respond("Привет, Катарина");
+  assert.match(answer, /^SERVER:/);
+  assert.equal(calls[0][0], "server");
+  assert.equal(calls.some(([name]) => name === "local"), false);
+});
 test("uses a registered local tool when the model is disabled", async () => {
   const { runtime, calls } = createRuntime();
   const result = await runtime.respond("Суммируй этот текст: альфа. бета.");
