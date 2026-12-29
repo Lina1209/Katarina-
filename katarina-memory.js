@@ -266,7 +266,7 @@
     isSignedIn: () => !!session?.access_token,
     isReady: () => !!session?.access_token && assistantSpaceReady,
     async chat(message, history = []) {
-      if (!this.isReady()) throw new Error("Защищённая память Катарины ещё не подключена на сервере.");
+      if (!this.isReady()) throw new Error("Серверный чат Катарины сейчас недоступен или не включён.");
       const response = await fetch(apiBase() + "/api/chat", {
         method: "POST",
         headers: {
