@@ -33,8 +33,25 @@
     }
   }
 
+  const chatHistory = [];
+
   async function modelReply(text, skillId) {
-    // getLocalModelReply closes over the main page's lexical model engine.
+    // Prefer the authenticated server-side AI provider; its API key stays on the backend.
+    if (window.KATARINA_AUTH?.isReady?.() && typeof window.KATARINA_AUTH.chat === "function") {
+      try {
+        const result = await window.KATARINA_AUTH.chat(text, chatHistory.slice(-20));
+        const answer = String(result?.reply || "").trim();
+        if (answer) {
+          chatHistory.push({ role: "user", content: text }, { role: "assistant", content: answer });
+          while (chatHistory.length > 40) chatHistory.shift();
+          return answer;
+        }
+        throw new Error("Backend returned an empty answer");
+      } catch (error) {
+        console.warn("Katarina authenticated AI backend unavailable:", error);
+      }
+    }
+    // getLocalModelReply closes over the page lexical model engine.
     // Reading window.localModelEngine would be incorrect because the page declares it with let.
     if (!document.getElementById("useLocalModel")?.checked) return null;
     if (typeof window.getLocalModelReply !== "function") return null;
