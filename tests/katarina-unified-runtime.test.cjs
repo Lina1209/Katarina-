@@ -87,3 +87,15 @@ test("routes a supplied code sample to the code scanner in local fallback mode",
   assert.match(result, /^SCAN:/);
   assert.equal(calls[0][0], "smartCodeScan");
 });
+
+
+test("server chat readiness is independent from optional memory and reports chat availability accurately", () => {
+  const source = fs.readFileSync(
+    require("node:path").join(__dirname, "..", "katarina-memory.js"),
+    "utf8"
+  );
+  assert.match(source, /data\.spaces\.includes\("katarina"\)/);
+  assert.match(source, /isReady:\s*\(\)\s*=>\s*!!session\?\.access_token\s*&&\s*assistantSpaceReady/);
+  assert.match(source, /Серверный чат Катарины сейчас недоступен или не включён/);
+  assert.doesNotMatch(source, /Защищённая память Катарины ещё не подключена на сервере/);
+});
