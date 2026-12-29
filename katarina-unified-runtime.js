@@ -34,29 +34,16 @@
   }
 
   async function modelReply(text, skillId) {
-    const engine = window.localModelEngine;
-    if (!engine || !document.getElementById("useLocalModel")?.checked) return null;
-    const system = [
-      "Ты Катарина — русскоязычная помощница. Отвечай естественно, содержательно и по запросу.",
-      "Не утверждай, что выполнила поиск, создала изображение, открыла сайт или изменила файлы, если соответствующий инструмент реально не запускался.",
-      "Если данных недостаточно — задай один конкретный уточняющий вопрос. Отделяй факты от предположений.",
-      "Текущий навык: " + skillId
-    ].join("\n");
-    const history = (window.KatarinaAgent?.memory || []).slice(-12);
-    const result = await engine.chat.completions.create({
-      messages: [{role:"system",content:system}, ...history, {role:"user",content:text}],
-      temperature: 0.65,
-      max_tokens: 700
-    });
-    const answer = result?.choices?.[0]?.message?.content?.trim();
-    if (answer) {
-      if (window.KatarinaAgent) {
-        window.KatarinaAgent.memory.push({role:"user",content:text},{role:"assistant",content:answer});
-        window.KatarinaAgent.memory = window.KatarinaAgent.memory.slice(-40);
-      }
-      return answer;
+    // getLocalModelReply closes over the main page's lexical model engine.
+    // Reading window.localModelEngine would be incorrect because the page declares it with let.
+    if (!document.getElementById("useLocalModel")?.checked) return null;
+    if (typeof window.getLocalModelReply !== "function") return null;
+    try {
+      return await window.getLocalModelReply(text, true);
+    } catch (error) {
+      console.warn("Katarina local model request failed for skill:", skillId, error);
+      return null;
     }
-    return null;
   }
 
   async function respond(text) {
