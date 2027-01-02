@@ -112,6 +112,39 @@
     return null;
   }
 
+  function saveToHistory(kind, url, prompt) {
+    try {
+      const key = "katarina-gen-history";
+      const hist = JSON.parse(localStorage.getItem(key) || "[]");
+      hist.push({ kind, url, prompt, ts: Date.now() });
+      localStorage.setItem(key, JSON.stringify(hist.slice(-30)));
+    } catch {}
+  }
+
+  function makeDownloadBtn(url, filename) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.target = "_blank";
+    a.textContent = "Скачать";
+    a.style.cssText = "display:inline-block;margin-top:6px;padding:6px 12px;background:#3a2e24;color:#efe6d6;border-radius:8px;font-size:12px;text-decoration:none";
+    a.addEventListener("click", async (e) => {
+      e.preventDefault();
+      try {
+        const blob = await fetch(url).then(r => r.blob());
+        const obj = URL.createObjectURL(blob);
+        const tmp = document.createElement("a");
+        tmp.href = obj;
+        tmp.download = filename;
+        tmp.click();
+        setTimeout(() => URL.revokeObjectURL(obj), 1000);
+      } catch {
+        window.open(url, "_blank");
+      }
+    });
+    return a;
+  }
+
   function injectImage(url, prompt) {
     const box = document.getElementById("messages");
     if (!box) return;
@@ -126,10 +159,55 @@
     const cap = document.createElement("div");
     cap.style.cssText = "font-size:12px;color:#a39886;margin-top:6px";
     cap.textContent = "Сгенерировано бесплатно · Pollinations";
+    const btn = makeDownloadBtn(url, "katarina-" + Date.now() + ".jpg");
     wrap.appendChild(img);
     wrap.appendChild(cap);
+    wrap.appendChild(btn);
     box.appendChild(wrap);
     box.scrollTop = box.scrollHeight;
+    saveToHistory("image", url, prompt);
+  }
+
+  function injectAnimation(frames, prompt) {
+    const box = document.getElementById("messages");
+    if (!box) return;
+    const wrap = document.createElement("div");
+    wrap.className = "msg katarina";
+    wrap.style.cssText = "margin:8px 0;position:relative;max-width:512px";
+    frames.forEach((src, i) => {
+      const img = document.createElement("img");
+      img.src = src;
+      img.style.cssText = "width:100%;border-radius:12px;" + (i ? "display:none" : "");
+      img.dataset.frame = i;
+      wrap.appendChild(img);
+    });
+    const cap = document.createElement("div");
+    cap.style.cssText = "font-size:12px;color:#a39886;margin-top:6px";
+    cap.textContent = "Простая анимация из 4 кадров · бесплатно";
+    const btn = makeDownloadBtn(frames[0], "katarina-frame-" + Date.now() + ".jpg");
+    btn.textContent = "Скачать первый кадр";
+    wrap.appendChild(cap);
+    wrap.appendChild(btn);
+    box.appendChild(wrap);
+    box.scrollTop = box.scrollHeight;
+    let fi = 0;
+    setInterval(() => {
+      wrap.querySelectorAll("img").forEach((img, idx) => img.style.display = idx === fi ? "" : "none");
+      fi = (fi + 1) % frames.length;
+    }, 800);
+    saveToHistory("animation", frames, prompt);
+  }
+
+  function restoreGenHistory() {
+    try {
+      const hist = JSON.parse(localStorage.getItem("katarina-gen-history") || "[]");
+      const box = document.getElementById("messages");
+      if (!box || !hist.length) return;
+      hist.forEach(item => {
+        if (item.kind === "image") injectImage(item.url, item.prompt);
+        else if (item.kind === "animation" && Array.isArray(item.url)) injectAnimation(item.url, item.prompt);
+      });
+    } catch {}
   }
 
   async function trySkillsFirst(text) {
@@ -149,30 +227,7 @@
       const seed = Math.floor(Math.random() * 100000);
       if (wantsVideo) {
         const frames = [0,1,2,3].map(i => "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt + ", frame " + (i+1)) + "?width=512&height=512&seed=" + (seed+i) + "&nologo=true");
-        const box = document.getElementById("messages");
-        if (box) {
-          const wrap = document.createElement("div");
-          wrap.className = "msg katarina";
-          wrap.style.cssText = "margin:8px 0;position:relative;max-width:512px";
-          frames.forEach((src, i) => {
-            const img = document.createElement("img");
-            img.src = src;
-            img.style.cssText = "width:100%;border-radius:12px;" + (i ? "display:none" : "");
-            img.dataset.frame = i;
-            wrap.appendChild(img);
-          });
-          const cap = document.createElement("div");
-          cap.style.cssText = "font-size:12px;color:#a39886;margin-top:6px";
-          cap.textContent = "Простая анимация из 4 кадров · бесплатно";
-          wrap.appendChild(cap);
-          box.appendChild(wrap);
-          box.scrollTop = box.scrollHeight;
-          let fi = 0;
-          setInterval(() => {
-            wrap.querySelectorAll("img").forEach((img, idx) => img.style.display = idx === fi ? "" : "none");
-            fi = (fi + 1) % 4;
-          }, 800);
-        }
+        injectAnimation(frames, prompt);
         return "Создала простую анимацию по описанию. Кадры выше.";
       } else {
         const url = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + "?width=768&height=768&seed=" + seed + "&nologo=true";
@@ -342,6 +397,7 @@
   }
 
   function init() {
+    setTimeout(restoreGenHistory, 500);
     injectSettingsUI();
     let tries = 0;
     const t = setInterval(() => {
