@@ -58,16 +58,38 @@
     return { type: "animation", frames, prompt, html };
   }
 
+  function injectImage(url, prompt) {
+    const box = document.getElementById("messages");
+    if (!box) return;
+    const wrap = document.createElement("div");
+    wrap.className = "msg katarina";
+    wrap.style.cssText = "margin:8px 0";
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = prompt;
+    img.style.cssText = "max-width:100%;border-radius:12px;display:block";
+    img.loading = "lazy";
+    const cap = document.createElement("div");
+    cap.style.cssText = "font-size:12px;color:#a39886;margin-top:6px";
+    cap.textContent = "Сгенерировано бесплатно · Pollinations";
+    wrap.appendChild(img);
+    wrap.appendChild(cap);
+    box.appendChild(wrap);
+    box.scrollTop = box.scrollHeight;
+  }
+
   async function skillRouter(text) {
     if (isVideoRequest(text)) {
       const prompt = extractPrompt(text);
       const gen = generateSimpleAnimation(prompt);
-      return gen.html;
+      injectImage(gen.frames[0], prompt);
+      return "Создала простую анимацию по запросу: «" + prompt + "». Первый кадр выше. Полное видео без ключа пока недоступно.";
     }
     if (isImageRequest(text)) {
       const prompt = extractPrompt(text);
       const gen = generateImage(prompt);
-      return gen.html;
+      injectImage(gen.url, prompt);
+      return "Нарисовала: «" + prompt + "». Изображение выше.";
     }
     return null;
   }
