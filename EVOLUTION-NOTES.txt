@@ -1,0 +1,14 @@
+В конце index.html убери дубликат строки:
+<script src="katarina-fix-memory-ui.js"></script>
+Оставь только одну.
+
+Затем добавь перед </body>:
+<script src="katarina-evolution-pack.js"></script>
+<script src="katarina-skins-extended.js"></script>
+<script src="katarina-plugin-creative.js"></script>
+
+Это добавит:
+- Новые скины (Чернила, Медь, Камень, Мягкий свет, Ночное дерево)
+- Плагины: отражение настроения, гид по стилю, трекер прогресса, референсы
+- Творческие инструменты: гармония цвета, советы по композиции, зерно истории
+- Дополнительные эмоции аватара (calm, focused, inspired, thoughtful)
