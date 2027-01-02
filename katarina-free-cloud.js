@@ -112,29 +112,31 @@
     return null;
   }
 
+  async function trySkillsFirst(text) {
+    if (window.KatarinaAssistant?.skillRouter) {
+      try {
+        const skill = await window.KatarinaAssistant.skillRouter(text);
+        if (skill) return skill;
+      } catch (e) { console.warn("assistant skill:", e); }
+    }
+    return null;
+  }
+
   function wrapRuntime() {
     if (!window.KatarinaRuntime?.respond) return false;
     const original = window.KatarinaRuntime.respond;
     if (original.__cloudWrapped) return true;
 
     window.KatarinaRuntime.respond = async function(text) {
-      // 1. Сначала навыки помощника (погода, курсы, поиск и т.д.)
-      if (window.KatarinaAssistant?.skillRouter) {
-        try {
-          const skill = await window.KatarinaAssistant.skillRouter(text);
-          if (skill) return skill;
-        } catch (e) { console.warn("assistant skill:", e); }
-      }
-      // 2. Локальные быстрые ответы
+      const skill = await trySkillsFirst(text);
+      if (skill) return skill;
       const quick = skillReply(text);
       if (quick) return quick;
-      // 3. Облачная модель
       const cloud = await tryCloud(text);
       if (cloud) return cloud;
-      // 4. Оригинальный рантайм
       try {
         const result = await original.call(this, text);
-        if (result && !/ограниченном бесплатном|не смогла|шаблонной/i.test(result))
+        if (result && !/ограниченном бесплатном|не смогла|шаблонной|нет доступа к актуальной погоде/i.test(result))
           return result;
       } catch {}
       return "Я здесь. Скажи, что нужно.";
@@ -250,10 +252,12 @@
 
   function init() {
     injectSettingsUI();
-    if (!wrapRuntime()) {
-      const t = setInterval(() => { if (wrapRuntime()) clearInterval(t); }, 400);
-      setTimeout(() => clearInterval(t), 8000);
-    }
+    let tries = 0;
+    const t = setInterval(() => {
+      wrapRuntime();
+      tries++;
+      if (tries > 50) clearInterval(t);
+    }, 200);
   }
 
   if (document.readyState === "loading")
