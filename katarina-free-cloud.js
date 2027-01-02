@@ -86,7 +86,7 @@
   async function tryCloud(text) {
     const keys = loadKeys();
     const messages = [
-      { role: "system", content: "Ты Катарина — тёплый творческий ИИ-агент. Отвечай по делу, на русском, коротко." },
+      { role: "system", content: "Ты Катарина — внимательный и рассудительный ИИ-помощник. Отвечай подробно, логично и по делу, на русском. Если вопрос сложный — объясни шаг за шагом. Используй данные, если они есть." },
       { role: "user", content: text }
     ];
     for (const id of ["groq", "gemini", "openrouter"]) {
@@ -118,8 +118,6 @@
     if (original.__cloudWrapped) return true;
 
     window.KatarinaRuntime.respond = async function(text) {
-      const skill = window.KatarinaAssistant?.skillRouter ? await window.KatarinaAssistant.skillRouter(text) : null;
-      if (skill) return skill;
       const cloud = await tryCloud(text);
       if (cloud) return cloud;
       const skill = skillReply(text);
