@@ -134,13 +134,51 @@
 
   async function trySkillsFirst(text) {
     const lower = String(text || "").toLowerCase();
-    // Direct image generation
-    if (/нарисуй|сгенерируй\s*(?:изображение|картинку|фото)|создай\s*(?:изображение|картинку|фото)|картинк[ауе]|изображени[ея]/.test(lower)) {
-      const prompt = String(text || "").replace(/^(?:нарисуй|сгенерируй|создай|сделай|покажи)\s*(?:мне\s*)?(?:изображение|картинку|фото)?\s*/i, "").replace(/[«»""]/g, "").trim() || "a red-haired girl with a gold brush";
+    // Direct image or video generation
+    const wantsImage = /нарисуй|сгенерируй\s*(?:изображение|картинку|фото)|создай\s*(?:изображение|картинку|фото)|картинк[ауе]|изображени[ея]|покажи\s*(?:как\s*)?выглядит|визуализ/.test(lower);
+    const wantsVideo = /видео|анимаци|ролик|оживи|animate/.test(lower);
+    const hasDescription = /волосы|глаза|одежд|персонаж|девушка|портрет|внешност/.test(lower) && text.length > 80;
+    if (wantsImage || wantsVideo || hasDescription) {
+      let prompt = String(text || "")
+        .replace(/^(?:нарисуй|сгенерируй|создай|сделай|покажи|оживи)\s*(?:мне\s*)?(?:изображение|картинку|фото|видео|анимацию|ролик)?\s*/i, "")
+        .replace(/[«»""*]/g, "")
+        .replace(/\*\*/g, "")
+        .trim();
+      if (prompt.length > 300) prompt = prompt.slice(0, 300);
+      if (!prompt) prompt = "a red-haired girl with a golden braid, emerald eyes, literary mood";
       const seed = Math.floor(Math.random() * 100000);
-      const url = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + "?width=768&height=768&seed=" + seed + "&nologo=true";
-      injectImage(url, prompt);
-      return "Нарисовала: «" + prompt + "». Изображение выше.";
+      if (wantsVideo) {
+        const frames = [0,1,2,3].map(i => "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt + ", frame " + (i+1)) + "?width=512&height=512&seed=" + (seed+i) + "&nologo=true");
+        const box = document.getElementById("messages");
+        if (box) {
+          const wrap = document.createElement("div");
+          wrap.className = "msg katarina";
+          wrap.style.cssText = "margin:8px 0;position:relative;max-width:512px";
+          frames.forEach((src, i) => {
+            const img = document.createElement("img");
+            img.src = src;
+            img.style.cssText = "width:100%;border-radius:12px;" + (i ? "display:none" : "");
+            img.dataset.frame = i;
+            wrap.appendChild(img);
+          });
+          const cap = document.createElement("div");
+          cap.style.cssText = "font-size:12px;color:#a39886;margin-top:6px";
+          cap.textContent = "Простая анимация из 4 кадров · бесплатно";
+          wrap.appendChild(cap);
+          box.appendChild(wrap);
+          box.scrollTop = box.scrollHeight;
+          let fi = 0;
+          setInterval(() => {
+            wrap.querySelectorAll("img").forEach((img, idx) => img.style.display = idx === fi ? "" : "none");
+            fi = (fi + 1) % 4;
+          }, 800);
+        }
+        return "Создала простую анимацию по описанию. Кадры выше.";
+      } else {
+        const url = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + "?width=768&height=768&seed=" + seed + "&nologo=true";
+        injectImage(url, prompt);
+        return "Нарисовала по описанию. Изображение выше.";
+      }
     }
     if (/погод|температур|weather|forecast|прогноз/.test(lower)) {
       try {
