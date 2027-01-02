@@ -86,7 +86,7 @@
   async function tryCloud(text) {
     const keys = loadKeys();
     const messages = [
-      { role: "system", content: "Ты Катарина — тёплый творческий ИИ-агент. Отвечай по делу, на русском, коротко." },
+      { role: "system", content: "Ты Катарина — внимательный и рассудительный ИИ-помощник. Отвечай подробно, логично и по делу, на русском. Если вопрос сложный — объясни шаг за шагом. Используй данные, если они есть." },
       { role: "user", content: text }
     ];
     for (const id of ["groq", "gemini", "openrouter"]) {
