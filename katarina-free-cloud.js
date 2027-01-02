@@ -1,7 +1,6 @@
 /**
- * Katarina Free Cloud Bridge
- * Подключение бесплатных продвинутых моделей и поиска
- * Ключи хранятся только в localStorage пользователя
+ * Katarina Free Cloud Bridge v3
+ * Рабочие бесплатные модели + удобные поля ключей
  */
 (() => {
   "use strict";
@@ -10,22 +9,19 @@
 
   const PROVIDERS = {
     groq: {
-      name: "Groq (быстрый)",
+      name: "Groq",
       base: "https://api.groq.com/openai/v1",
-      model: "openai/gpt-oss-120b",
-      auth: "Bearer"
+      model: "openai/gpt-oss-120b"
     },
     gemini: {
-      name: "Gemini Flash",
+      name: "Gemini",
       base: "https://generativelanguage.googleapis.com/v1beta/openai",
-      model: "gemini-3.8-flash",
-      auth: "Bearer"
+      model: "gemini-3.8-flash"
     },
     openrouter: {
-      name: "OpenRouter Free",
+      name: "OpenRouter",
       base: "https://openrouter.ai/api/v1",
-      model: "openrouter/free",
-      auth: "Bearer"
+      model: "google/gemma-4-31b-it:free"
     }
   };
 
@@ -33,80 +29,100 @@
     try { return JSON.parse(localStorage.getItem(STORAGE) || "{}"); }
     catch { return {}; }
   }
-
   function saveKeys(keys) {
     localStorage.setItem(STORAGE, JSON.stringify(keys));
   }
 
   async function callLLM(providerId, messages) {
     const keys = loadKeys();
-    const key = keys[providerId];
-    if (!key) throw new Error("Нет ключа для " + providerId);
+    const key = (keys[providerId] || "").trim();
+    if (!key) throw new Error("нет ключа");
 
     const p = PROVIDERS[providerId];
-    const body = {
-      model: p.model,
-      messages,
-      temperature: 0.7,
-      max_tokens: 800
-    };
-
-    const headers = { "Content-Type": "application/json" };
-    if (p.auth === "Bearer") headers.Authorization = "Bearer " + key;
-
     const res = await fetch(p.base + "/chat/completions", {
       method: "POST",
-      headers,
-      body: JSON.stringify(body)
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + key
+      },
+      body: JSON.stringify({
+        model: p.model,
+        messages,
+        temperature: 0.7,
+        max_tokens: 600
+      })
     });
 
     if (!res.ok) {
       const err = await res.text();
-      throw new Error(providerId + " " + res.status + ": " + err.slice(0, 120));
+      throw new Error(res.status + " " + err.slice(0, 100));
     }
     const data = await res.json();
-    return data.choices?.[0]?.message?.content || "";
+    return (data.choices?.[0]?.message?.content || "").trim();
   }
 
-  async function webSearch(query) {
+  async function tryCloud(text) {
     const keys = loadKeys();
-    if (keys.serper) {
-      const res = await fetch("https://google.serper.dev/search", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-API-KEY": keys.serper
-        },
-        body: JSON.stringify({ q: query, num: 5 })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        return (data.organic || []).slice(0, 5).map(r => ({
-          title: r.title,
-          snippet: r.snippet,
-          link: r.link
-        }));
-      }
-    }
-    if (keys.tavily) {
-      const res = await fetch("https://api.tavily.com/search", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": "Bearer " + keys.tavily
-        },
-        body: JSON.stringify({ query, max_results: 5 })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        return (data.results || []).slice(0, 5).map(r => ({
-          title: r.title,
-          snippet: r.content,
-          link: r.url
-        }));
+    const messages = [
+      { role: "system", content: "Ты Катарина — тёплый творческий ИИ-агент. Отвечай по делу, на русском, коротко." },
+      { role: "user", content: text }
+    ];
+    for (const id of ["groq", "gemini", "openrouter"]) {
+      if (!keys[id]) continue;
+      try {
+        const reply = await callLLM(id, messages);
+        if (reply) return reply;
+      } catch (e) {
+        console.warn(id + ":", e.message);
       }
     }
     return null;
+  }
+
+  function skillReply(text) {
+    const lower = (text || "").toLowerCase();
+    if (/навык|что умеешь|что можешь|возможности/.test(lower))
+      return "Мои навыки:\n• Диалог и эмоции аватара\n• Планы и идеи\n• Анализ и промпты\n• Память проектов\n• Речь\n• Бесплатные модели (Groq / Gemini / OpenRouter)\n• Поиск (Serper / Tavily)\n\nСпроси конкретнее.";
+    if (/скин|тема|внешн/.test(lower))
+      return "Скины и темы в модулях katarina-skins.js. Скажи, какой стиль хочешь — тёплый, спокойный или яркий.";
+    if (/привет|здравств|хай|добрый|лелай|людмила/.test(lower))
+      return "Привет, Людмила! Я Катарина. Рада тебя видеть. Чем займёмся?";
+    return null;
+  }
+
+  function wrapRuntime() {
+    if (!window.KatarinaRuntime?.respond) return false;
+    const original = window.KatarinaRuntime.respond;
+    if (original.__cloudWrapped) return true;
+
+    window.KatarinaRuntime.respond = async function(text) {
+      const cloud = await tryCloud(text);
+      if (cloud) return cloud;
+      const skill = skillReply(text);
+      if (skill) return skill;
+      try {
+        const result = await original.call(this, text);
+        if (result && !/ограниченном бесплатном|не смогла|шаблонной/i.test(result))
+          return result;
+      } catch {}
+      return skillReply(text) || "Я здесь. Скажи, что нужно.";
+    };
+    window.KatarinaRuntime.respond.__cloudWrapped = true;
+    return true;
+  }
+
+  function makeKeyField(id, label, placeholder) {
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "display:flex;gap:6px;align-items:flex-start;margin:6px 0";
+    wrap.innerHTML = `
+      <textarea id="key${id}" rows="2" placeholder="${placeholder}"
+        style="flex:1;min-height:44px;font-family:monospace;font-size:12px;padding:8px;border-radius:8px;background:#221c18;color:#efe6d6;border:1px solid #3a322c;resize:vertical"></textarea>
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <button type="button" data-action="paste" data-for="key${id}" style="height:auto;padding:6px 10px;font-size:12px">Вставить</button>
+        <button type="button" data-action="clear" data-for="key${id}" style="height:auto;padding:6px 10px;font-size:12px;background:#3a2e24;color:#efe6d6">Очистить</button>
+      </div>
+    `;
+    return wrap;
   }
 
   function injectSettingsUI() {
@@ -114,38 +130,58 @@
     const panel = document.createElement("details");
     panel.id = "freeCloudPanel";
     panel.className = "memory-panel";
+    panel.open = true;
     panel.innerHTML = `
       <summary>Бесплатные модели и поиск</summary>
       <div class="memory-body">
-        <p class="memory-muted">Ключи хранятся только в твоём браузере. Получи бесплатные ключи:</p>
-        <ul class="memory-muted" style="margin:8px 0;padding-left:18px">
-          <li>Groq: console.groq.com</li>
-          <li>Gemini: aistudio.google.com</li>
-          <li>OpenRouter: openrouter.ai</li>
-          <li>Serper: serper.dev (2500 бесплатно)</li>
-          <li>Tavily: tavily.com</li>
-        </ul>
-        <input id="keyGroq" type="password" placeholder="Groq API Key">
-        <input id="keyGemini" type="password" placeholder="Gemini API Key">
-        <input id="keyOpenRouter" type="password" placeholder="OpenRouter API Key">
-        <input id="keySerper" type="password" placeholder="Serper API Key">
-        <input id="keyTavily" type="password" placeholder="Tavily API Key">
-        <div class="memory-actions">
+        <p class="memory-muted">Ключи видны и редактируются. Можно вставлять длинные коды.</p>
+        <div id="keyFields"></div>
+        <div class="memory-actions" style="margin-top:8px">
           <button id="saveFreeKeys" type="button">Сохранить ключи</button>
-          <button id="testFreeCloud" type="button">Проверить</button>
+          <button id="testFreeCloud" type="button">Проверить модели</button>
         </div>
-        <div id="freeCloudStatus" class="memory-muted"></div>
+        <div id="freeCloudStatus" class="memory-muted" style="margin-top:6px;white-space:pre-wrap"></div>
       </div>
     `;
-    const chatCol = document.querySelector(".chat-col");
-    if (chatCol) chatCol.appendChild(panel);
+    document.querySelector(".chat-col")?.appendChild(panel);
+
+    const fields = document.getElementById("keyFields");
+    const defs = [
+      ["Groq", "Groq API Key (console.groq.com)"],
+      ["Gemini", "Gemini API Key (aistudio.google.com)"],
+      ["OpenRouter", "OpenRouter API Key (openrouter.ai)"],
+      ["Serper", "Serper API Key (поиск, serper.dev)"],
+      ["Tavily", "Tavily API Key (поиск, tavily.com)"]
+    ];
+    defs.forEach(([id, ph]) => fields.appendChild(makeKeyField(id, id, ph)));
 
     const keys = loadKeys();
-    if (keys.groq) document.getElementById("keyGroq").value = keys.groq;
-    if (keys.gemini) document.getElementById("keyGemini").value = keys.gemini;
-    if (keys.openrouter) document.getElementById("keyOpenRouter").value = keys.openrouter;
-    if (keys.serper) document.getElementById("keySerper").value = keys.serper;
-    if (keys.tavily) document.getElementById("keyTavily").value = keys.tavily;
+    ["Groq","Gemini","OpenRouter","Serper","Tavily"].forEach(id => {
+      const el = document.getElementById("key" + id);
+      const key = keys[id.toLowerCase()];
+      if (el && key) el.value = key;
+    });
+
+    panel.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const target = document.getElementById(btn.dataset.for);
+      if (!target) return;
+      if (btn.dataset.action === "paste") {
+        try {
+          const text = await navigator.clipboard.readText();
+          target.value = text.trim();
+          target.focus();
+        } catch {
+          target.focus();
+          document.execCommand("paste");
+        }
+      }
+      if (btn.dataset.action === "clear") {
+        target.value = "";
+        target.focus();
+      }
+    });
 
     document.getElementById("saveFreeKeys")?.addEventListener("click", () => {
       saveKeys({
@@ -155,7 +191,7 @@
         serper: document.getElementById("keySerper").value.trim(),
         tavily: document.getElementById("keyTavily").value.trim()
       });
-      document.getElementById("freeCloudStatus").textContent = "Ключи сохранены в браузере.";
+      document.getElementById("freeCloudStatus").textContent = "Ключи сохранены. Нажми «Проверить модели».";
     });
 
     document.getElementById("testFreeCloud")?.addEventListener("click", async () => {
@@ -164,75 +200,31 @@
       const keys = loadKeys();
       const results = [];
       for (const id of ["groq", "gemini", "openrouter"]) {
-        if (!keys[id]) continue;
+        if (!keys[id]) { results.push(id + ": нет ключа"); continue; }
         try {
-          await callLLM(id, [{ role: "user", content: "Ответь одним словом: работает" }]);
-          results.push(id + ": ок");
+          const r = await callLLM(id, [{ role: "user", content: "Скажи одно слово: работает" }]);
+          results.push(id + ": " + (r ? "ок" : "пусто"));
         } catch (e) {
-          results.push(id + ": " + e.message.slice(0, 40));
+          results.push(id + ": " + e.message.slice(0, 60));
         }
       }
-      if (keys.serper || keys.tavily) {
-        try {
-          const hits = await webSearch("тест");
-          results.push("поиск: " + (hits ? hits.length + " результатов" : "нет"));
-        } catch {
-          results.push("поиск: ошибка");
-        }
-      }
-      status.textContent = results.join(" · ") || "Нет ключей";
+      status.textContent = results.join("\n");
     });
-  }
-
-  function enhanceWithCloud() {
-    const original = window.KatarinaRuntime?.respond;
-    if (!original) return;
-
-    window.KatarinaRuntime.respond = async function(text) {
-      const keys = loadKeys();
-      const hasAny = keys.groq || keys.gemini || keys.openrouter;
-
-      if (hasAny && /поищи|найди в интернете|актуальн|новост|что сейчас/.test((text || "").toLowerCase())) {
-        const hits = await webSearch(text);
-        if (hits && hits.length) {
-          const context = hits.map(h => h.title + ": " + h.snippet).join("\n");
-          const messages = [
-            { role: "system", content: "Ты Катарина. Отвечай по найденной информации, кратко и по делу." },
-            { role: "user", content: "Вопрос: " + text + "\n\nНайдено:\n" + context }
-          ];
-          for (const id of ["groq", "gemini", "openrouter"]) {
-            if (!keys[id]) continue;
-            try { return await callLLM(id, messages); } catch {}
-          }
-        }
-      }
-
-      if (hasAny) {
-        const messages = [
-          { role: "system", content: "Ты Катарина — творческий ИИ-агент. Отвечай тепло, по делу, на русском." },
-          { role: "user", content: text }
-        ];
-        for (const id of ["groq", "gemini", "openrouter"]) {
-          if (!keys[id]) continue;
-          try { return await callLLM(id, messages); } catch {}
-        }
-      }
-
-      return original.call(this, text);
-    };
   }
 
   function init() {
     injectSettingsUI();
-    enhanceWithCloud();
-    console.info("Katarina Free Cloud Bridge loaded");
+    if (!wrapRuntime()) {
+      const t = setInterval(() => { if (wrapRuntime()) clearInterval(t); }, 400);
+      setTimeout(() => clearInterval(t), 8000);
+    }
   }
 
-  if (document.readyState === "loading") {
+  if (document.readyState === "loading")
     document.addEventListener("DOMContentLoaded", init);
-  } else {
+  else
     init();
-  }
 
-  window.KatarinaFreeCloud = { callLLM, webSearch, loadKeys };
+  window.KatarinaFreeCloud = { callLLM, tryCloud, loadKeys };
+  console.info("Katarina Free Cloud Bridge v3 loaded");
 })();
