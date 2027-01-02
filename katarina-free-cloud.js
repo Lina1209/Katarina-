@@ -118,16 +118,26 @@
     if (original.__cloudWrapped) return true;
 
     window.KatarinaRuntime.respond = async function(text) {
+      // 1. Сначала навыки помощника (погода, курсы, поиск и т.д.)
+      if (window.KatarinaAssistant?.skillRouter) {
+        try {
+          const skill = await window.KatarinaAssistant.skillRouter(text);
+          if (skill) return skill;
+        } catch (e) { console.warn("assistant skill:", e); }
+      }
+      // 2. Локальные быстрые ответы
+      const quick = skillReply(text);
+      if (quick) return quick;
+      // 3. Облачная модель
       const cloud = await tryCloud(text);
       if (cloud) return cloud;
-      const skill = skillReply(text);
-      if (skill) return skill;
+      // 4. Оригинальный рантайм
       try {
         const result = await original.call(this, text);
         if (result && !/ограниченном бесплатном|не смогла|шаблонной/i.test(result))
           return result;
       } catch {}
-      return skillReply(text) || "Я здесь. Скажи, что нужно.";
+      return "Я здесь. Скажи, что нужно.";
     };
     window.KatarinaRuntime.respond.__cloudWrapped = true;
     return true;
