@@ -1,27 +1,40 @@
 /**
- * Katarina Free Cloud Bridge v3
- * Рабочие бесплатные модели + удобные поля ключей
+ * Katarina Free Cloud Bridge v4
+ * Выбор модели в панели + рабочие бесплатные модели
  */
 (() => {
   "use strict";
 
   const STORAGE = "katarina-free-keys-v1";
+  const PREF = "katarina-free-pref-v1";
 
   const PROVIDERS = {
     groq: {
       name: "Groq",
       base: "https://api.groq.com/openai/v1",
-      model: "openai/gpt-oss-120b"
+      models: [
+        { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B (лучший)" },
+        { id: "openai/gpt-oss-20b", label: "GPT-OSS 20B (быстрее)" },
+        { id: "qwen/qwen3.8-27b", label: "Qwen 3.8 27B" }
+      ]
     },
     gemini: {
       name: "Gemini",
       base: "https://generativelanguage.googleapis.com/v1beta/openai",
-      model: "gemini-3.8-flash"
+      models: [
+        { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash" },
+        { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (быстрее)" },
+        { id: "gemini-3.6-flash", label: "Gemini 3.6 Flash" }
+      ]
     },
     openrouter: {
       name: "OpenRouter",
       base: "https://openrouter.ai/api/v1",
-      model: "google/gemma-4-31b-it:free"
+      models: [
+        { id: "google/gemma-4-31b-it:free", label: "Gemma 4 31B (free)" },
+        { id: "google/gemma-4-26b-a4b-it:free", label: "Gemma 4 26B (free)" },
+        { id: "openrouter/free", label: "OpenRouter Free (авто)" }
+      ]
     }
   };
 
@@ -32,30 +45,39 @@
   function saveKeys(keys) {
     localStorage.setItem(STORAGE, JSON.stringify(keys));
   }
+  function loadPref() {
+    try { return JSON.parse(localStorage.getItem(PREF) || "{}"); }
+    catch { return {}; }
+  }
+  function savePref(pref) {
+    localStorage.setItem(PREF, JSON.stringify(pref));
+  }
 
-  async function callLLM(providerId, messages) {
+  function getSelectedModel(providerId) {
+    const pref = loadPref();
+    return pref[providerId] || PROVIDERS[providerId].models[0].id;
+  }
+
+  async function callLLM(providerId, messages, modelOverride) {
     const keys = loadKeys();
     const key = (keys[providerId] || "").trim();
     if (!key) throw new Error("нет ключа");
 
     const p = PROVIDERS[providerId];
+    const model = modelOverride || getSelectedModel(providerId);
+
     const res = await fetch(p.base + "/chat/completions", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "Authorization": "Bearer " + key
       },
-      body: JSON.stringify({
-        model: p.model,
-        messages,
-        temperature: 0.7,
-        max_tokens: 600
-      })
+      body: JSON.stringify({ model, messages, temperature: 0.7, max_tokens: 600 })
     });
 
     if (!res.ok) {
       const err = await res.text();
-      throw new Error(res.status + " " + err.slice(0, 100));
+      throw new Error(res.status + " " + err.slice(0, 90));
     }
     const data = await res.json();
     return (data.choices?.[0]?.message?.content || "").trim();
@@ -82,11 +104,11 @@
   function skillReply(text) {
     const lower = (text || "").toLowerCase();
     if (/навык|что умеешь|что можешь|возможности/.test(lower))
-      return "Мои навыки:\n• Диалог и эмоции аватара\n• Планы и идеи\n• Анализ и промпты\n• Память проектов\n• Речь\n• Бесплатные модели (Groq / Gemini / OpenRouter)\n• Поиск (Serper / Tavily)\n\nСпроси конкретнее.";
+      return "Мои навыки:\n• Диалог и эмоции\n• Планы и идеи\n• Анализ и промпты\n• Память\n• Речь\n• Бесплатные модели\n• Поиск\n\nСпроси конкретнее.";
     if (/скин|тема|внешн/.test(lower))
-      return "Скины и темы в модулях katarina-skins.js. Скажи, какой стиль хочешь — тёплый, спокойный или яркий.";
+      return "Скины в модулях katarina-skins. Скажи, какой стиль хочешь.";
     if (/привет|здравств|хай|добрый|лелай|людмила/.test(lower))
-      return "Привет, Людмила! Я Катарина. Рада тебя видеть. Чем займёмся?";
+      return "Привет, Людмила! Я Катарина. Чем займёмся?";
     return null;
   }
 
@@ -111,12 +133,12 @@
     return true;
   }
 
-  function makeKeyField(id, label, placeholder) {
+  function makeKeyField(id, placeholder) {
     const wrap = document.createElement("div");
     wrap.style.cssText = "display:flex;gap:6px;align-items:flex-start;margin:6px 0";
     wrap.innerHTML = `
       <textarea id="key${id}" rows="2" placeholder="${placeholder}"
-        style="flex:1;min-height:44px;font-family:monospace;font-size:12px;padding:8px;border-radius:8px;background:#221c18;color:#efe6d6;border:1px solid #3a322c;resize:vertical"></textarea>
+        style="flex:1;min-height:40px;font-family:monospace;font-size:12px;padding:8px;border-radius:8px;background:#221c18;color:#efe6d6;border:1px solid #3a322c;resize:vertical"></textarea>
       <div style="display:flex;flex-direction:column;gap:4px">
         <button type="button" data-action="paste" data-for="key${id}" style="height:auto;padding:6px 10px;font-size:12px">Вставить</button>
         <button type="button" data-action="clear" data-for="key${id}" style="height:auto;padding:6px 10px;font-size:12px;background:#3a2e24;color:#efe6d6">Очистить</button>
@@ -134,32 +156,39 @@
     panel.innerHTML = `
       <summary>Бесплатные модели и поиск</summary>
       <div class="memory-body">
-        <p class="memory-muted">Ключи видны и редактируются. Можно вставлять длинные коды.</p>
+        <p class="memory-muted">Выбери модель для каждого провайдера. Ключи видны и редактируются.</p>
+        <div id="modelSelectors" style="display:grid;gap:8px;margin:8px 0"></div>
         <div id="keyFields"></div>
         <div class="memory-actions" style="margin-top:8px">
-          <button id="saveFreeKeys" type="button">Сохранить ключи</button>
-          <button id="testFreeCloud" type="button">Проверить модели</button>
+          <button id="saveFreeKeys" type="button">Сохранить</button>
+          <button id="testFreeCloud" type="button">Проверить</button>
         </div>
         <div id="freeCloudStatus" class="memory-muted" style="margin-top:6px;white-space:pre-wrap"></div>
       </div>
     `;
     document.querySelector(".chat-col")?.appendChild(panel);
 
+    const selectors = document.getElementById("modelSelectors");
+    const pref = loadPref();
+    for (const [pid, p] of Object.entries(PROVIDERS)) {
+      const row = document.createElement("label");
+      row.style.cssText = "display:flex;flex-direction:column;gap:4px;font-size:13px;color:#b6a995";
+      row.innerHTML = p.name + ` <select id="model${pid}" style="padding:8px;border-radius:8px;background:#221c18;color:#efe6d6;border:1px solid #3a322c">
+        ${p.models.map(m => `<option value="${m.id}" ${pref[pid]===m.id?"selected":""}>${m.label}</option>`).join("")}
+      </select>`;
+      selectors.appendChild(row);
+    }
+
     const fields = document.getElementById("keyFields");
-    const defs = [
-      ["Groq", "Groq API Key (console.groq.com)"],
-      ["Gemini", "Gemini API Key (aistudio.google.com)"],
-      ["OpenRouter", "OpenRouter API Key (openrouter.ai)"],
-      ["Serper", "Serper API Key (поиск, serper.dev)"],
-      ["Tavily", "Tavily API Key (поиск, tavily.com)"]
-    ];
-    defs.forEach(([id, ph]) => fields.appendChild(makeKeyField(id, id, ph)));
+    [["Groq","Groq API Key"],["Gemini","Gemini API Key"],["OpenRouter","OpenRouter API Key"],["Serper","Serper (поиск)"],["Tavily","Tavily (поиск)"]].forEach(([id, ph]) => {
+      fields.appendChild(makeKeyField(id, ph));
+    });
 
     const keys = loadKeys();
     ["Groq","Gemini","OpenRouter","Serper","Tavily"].forEach(id => {
       const el = document.getElementById("key" + id);
-      const key = keys[id.toLowerCase()];
-      if (el && key) el.value = key;
+      const k = keys[id.toLowerCase()];
+      if (el && k) el.value = k;
     });
 
     panel.addEventListener("click", async (e) => {
@@ -168,19 +197,10 @@
       const target = document.getElementById(btn.dataset.for);
       if (!target) return;
       if (btn.dataset.action === "paste") {
-        try {
-          const text = await navigator.clipboard.readText();
-          target.value = text.trim();
-          target.focus();
-        } catch {
-          target.focus();
-          document.execCommand("paste");
-        }
+        try { target.value = (await navigator.clipboard.readText()).trim(); target.focus(); }
+        catch { target.focus(); }
       }
-      if (btn.dataset.action === "clear") {
-        target.value = "";
-        target.focus();
-      }
+      if (btn.dataset.action === "clear") { target.value = ""; target.focus(); }
     });
 
     document.getElementById("saveFreeKeys")?.addEventListener("click", () => {
@@ -191,7 +211,12 @@
         serper: document.getElementById("keySerper").value.trim(),
         tavily: document.getElementById("keyTavily").value.trim()
       });
-      document.getElementById("freeCloudStatus").textContent = "Ключи сохранены. Нажми «Проверить модели».";
+      const newPref = {};
+      for (const pid of Object.keys(PROVIDERS)) {
+        newPref[pid] = document.getElementById("model" + pid)?.value;
+      }
+      savePref(newPref);
+      document.getElementById("freeCloudStatus").textContent = "Сохранено. Нажми «Проверить».";
     });
 
     document.getElementById("testFreeCloud")?.addEventListener("click", async () => {
@@ -201,11 +226,12 @@
       const results = [];
       for (const id of ["groq", "gemini", "openrouter"]) {
         if (!keys[id]) { results.push(id + ": нет ключа"); continue; }
+        const model = getSelectedModel(id);
         try {
-          const r = await callLLM(id, [{ role: "user", content: "Скажи одно слово: работает" }]);
-          results.push(id + ": " + (r ? "ок" : "пусто"));
+          const r = await callLLM(id, [{ role: "user", content: "Скажи одно слово: работает" }], model);
+          results.push(id + " (" + model.split("/").pop() + "): " + (r ? "ок" : "пусто"));
         } catch (e) {
-          results.push(id + ": " + e.message.slice(0, 60));
+          results.push(id + ": " + e.message.slice(0, 70));
         }
       }
       status.textContent = results.join("\n");
@@ -225,6 +251,6 @@
   else
     init();
 
-  window.KatarinaFreeCloud = { callLLM, tryCloud, loadKeys };
-  console.info("Katarina Free Cloud Bridge v3 loaded");
+  window.KatarinaFreeCloud = { callLLM, tryCloud, loadKeys, getSelectedModel };
+  console.info("Katarina Free Cloud Bridge v4 loaded");
 })();
