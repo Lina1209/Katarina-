@@ -8,34 +8,49 @@
 2. Разреши доступ к синтезу речи, если хочешь слышать голос.
 3. Для локальной модели нажми «Загрузить модель» (нужен WebGPU).
 
-## Новые возможности (2026-12-28)
+## Новое в 2027-01
 
-- **Agent Core** (`katarina-agent-core.js`) — модульный агент с Skill Registry.
-- **Саморазвитие**: навыки и правила сохраняются в localStorage, можно предлагать улучшения из обратной связи.
-- **Скины** (`katarina-skins.js`) — темы интерфейса и аватара.
-- **Плагины** — пример в `katarina-plugin-example.js`.
-- Локальная модель (Qwen2.5), GitHub-инспектор, опыт-заметки, вложения, речь, эмоции.
+- **Бесплатные облачные модели** (`katarina-free-cloud.js`) — Groq, Gemini, OpenRouter. Ключи только в твоём браузере.
+- **Поиск** — Serper (2500 бесплатно) или Tavily.
+- **Evolution Pack** — расширенные скины, творческие плагины, рассуждения.
+- **Память и навыки** — UI для фактов, маршрутизация, локальное сохранение.
+- Живой аватар с эмоциями и жестами.
+
+## Бесплатные модели и поиск
+
+1. Получи ключи:
+   - Groq: [console.groq.com](https://console.groq.com)
+   - Gemini: [aistudio.google.com](https://aistudio.google.com)
+   - OpenRouter: [openrouter.ai](https://openrouter.ai)
+   - Serper: [serper.dev](https://serper.dev) (2500 бесплатно)
+2. В конце `index.html` перед `</body>` добавь:
+   ```html
+   <script src="katarina-free-cloud.js"></script>
+   ```
+3. Обнови страницу — появится панель «Бесплатные модели и поиск».
+4. Вставь ключи и нажми «Сохранить».
+
+Ключи хранятся только в localStorage твоего браузера.
 
 ## Подключение модулей
 
-В конце `index.html` перед `</body>` добавь:
+В конце `index.html` перед `</body>` можно добавить:
 
 ```html
 <script src="katarina-agent-core.js"></script>
-<script src="katarina-skins.js"></script>
-<script src="katarina-plugin-example.js"></script>
+<script src="katarina-evolution-pack.js"></script>
+<script src="katarina-reasoning-search.js"></script>
+<script src="katarina-free-cloud.js"></script>
 ```
 
-После этого доступны `window.KatarinaAgent` и `window.KatarinaSkills`.
+## Возможности
 
-## Самообучение
-
-```js
-const proposal = KatarinaAgent.learn("Нужно лучше анализировать ошибки в коде");
-console.log(proposal);
-KatarinaSkills.approve(proposal.id);
-```
-
-Модель не дообучается весами — развивается через навыки, память и правила. Это честный и безопасный подход.
+- Живой аватар с видео и эмоциями
+- Речь (синтез и распознавание)
+- Локальная модель (WebLLM / Qwen)
+- Облачные модели (Groq / Gemini / OpenRouter)
+- Поиск в интернете (Serper / Tavily)
+- Память, навыки, скины, плагины
+- PWA и Electron
 
 Сделано для Мастерской Катарины.
