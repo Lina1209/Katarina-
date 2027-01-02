@@ -38,6 +38,18 @@ function createRuntime({ modelEnabled = false, modelReply = async (text) => "MOD
   return { runtime: window.KatarinaRuntime, calls };
 }
 
+function makeElement(tag) {
+  return {
+    tagName: tag.toUpperCase(),
+    children: [],
+    style: {},
+    dataset: {},
+    append(...nodes) { this.children.push(...nodes); },
+    appendChild(node) { this.children.push(node); },
+    setAttribute() {}
+  };
+}
+
 test("distinguishes image creation from prompt writing", () => {
   const { runtime } = createRuntime();
   assert.equal(runtime.classify("Создай изображение девушки зимой"), "image-generation");
@@ -97,27 +109,205 @@ test("routes a supplied code sample to the code scanner in local fallback mode",
   assert.equal(calls[0][0], "smartCodeScan");
 });
 
-test("loads image generation and escapes prompt text before returning HTML", () => {
+test("routes image/video prompts to generation but keeps prompt-writing requests in chat", () => {
   const window = {};
-  vm.runInNewContext(generationSource, { window, document: {}, console });
-  const result = window.KatarinaGeneration.generateImage(`"><img src=x onerror="alert(1)"> & '`);
+  const document = { readyState: "loading", addEventListener() {} };
+  vm.runInNewContext(generationSource, { window, document, console });
+  const classify = window.KatarinaGeneration.classifyRequest;
 
-  assert.equal(result.type, "image");
-  assert.match(result.url, /^https:\/\/image\.pollinations\.ai\/prompt\//);
-  assert.match(result.html, /&quot;&gt;&lt;img/);
-  assert.match(result.html, /&amp; &#39;/);
-  assert.doesNotMatch(result.html, /onerror="alert/);
+  assert.equal(classify("Нарисуй зимний лес"), "image");
+  assert.equal(classify("Сгенерируй изображение по промпту: девушка в саду"), "image");
+  assert.equal(classify("Промпт: девушка в саду, кинематографичный свет"), "image");
+  assert.equal(classify("Сделай короткую анимацию: лодка плывёт по реке"), "video");
+  assert.equal(classify("Промпт для видео: полёт над городом"), "video");
+  assert.equal(classify("Напиши промпт для картинки зимнего леса"), null);
+  assert.equal(window.KatarinaGeneration.extractPrompt("Создай изображение по промпту: девушка в саду"), "девушка в саду");
+  assert.equal(window.KatarinaGeneration.extractPrompt("Промпт для видео: полёт над городом"), "полёт над городом");
+  assert.equal(window.KatarinaGeneration.extractPrompt("Сделай короткую анимацию: лодка на реке"), "лодка на реке");
+});
+
+test("calls the user's Cloudflare Workers AI token and decodes the returned image", async () => {
+  const calls = [];
+  const accountId = "0123456789abcdef0123456789abcdef";
+  const window = {};
+  const document = {
+    readyState: "loading",
+    addEventListener() {},
+    getElementById() { return null; }
+  };
+  const imageBase64 = Buffer.from("test-image-bytes").toString("base64");
+  vm.runInNewContext(generationSource, {
+    window,
+    document,
+    fetch: async (url, options) => {
+      calls.push({ url, options });
+      return { ok: true, json: async () => ({ success: true, result: { image: imageBase64 } }) };
+    },
+    Blob,
+    Uint8Array,
+    atob,
+    console
+  });
+
+  assert.equal(window.KatarinaGeneration.configure(accountId, "user-scoped-token", true), true);
+  const result = await window.KatarinaGeneration.generateImage("зимний лес");
+  assert.equal(result.type, "image/png");
+  assert.equal(result.size, Buffer.byteLength("test-image-bytes"));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/black-forest-labs/flux-1-schnell`);
+  assert.equal(calls[0].options.headers.Authorization, "Bearer user-scoped-token");
+  assert.deepEqual(JSON.parse(calls[0].options.body), { prompt: "зимний лес", steps: 4 });
+});
+
+test("refuses image generation until billing consent is checked", async () => {
+  let fetchCalls = 0;
+  const window = {};
+  const document = {
+    readyState: "loading",
+    addEventListener() {},
+    getElementById() { return null; }
+  };
+  vm.runInNewContext(generationSource, {
+    window,
+    document,
+    fetch: async () => { fetchCalls++; throw new Error("should not be called"); },
+    Blob,
+    Uint8Array,
+    atob,
+    console
+  });
+
+  assert.equal(window.KatarinaGeneration.configure("0123456789abcdef0123456789abcdef", "user-scoped-token", false), false);
+  await assert.rejects(window.KatarinaGeneration.generateImage("зимний лес"), /подтверди условия тарифа/i);
+  assert.equal(fetchCalls, 0);
+});
+
+test("generates four user-approved frames and assembles a downloadable WebM", async () => {
+  const accountId = "0123456789abcdef0123456789abcdef";
+  const frameData = Buffer.from("frame-image").toString("base64");
+  const calls = [];
+  const messages = makeElement("div");
+  let urlIndex = 0;
+  const window = { confirm: () => true, addEventListener() {} };
+  const document = {
+    readyState: "loading",
+    addEventListener() {},
+    getElementById(id) { return id === "messages" ? messages : null; },
+    createElement(tag) {
+      const element = makeElement(tag);
+      if (tag === "canvas") {
+        element.getContext = () => ({ clearRect() {}, drawImage() {} });
+        element.captureStream = () => ({ getTracks: () => [{ stop() {} }] });
+      }
+      return element;
+    }
+  };
+  class TestMediaRecorder {
+    static isTypeSupported(type) { return type.includes("vp9"); }
+    constructor(_stream, options) {
+      this.mimeType = options.mimeType;
+      this.state = "inactive";
+      this.listeners = {};
+    }
+    addEventListener(name, callback) { this.listeners[name] = callback; }
+    start() { this.state = "recording"; }
+    stop() {
+      this.state = "inactive";
+      this.listeners.dataavailable({ data: new Blob(["webm-data"], { type: this.mimeType }) });
+      this.listeners.stop();
+    }
+  }
+  vm.runInNewContext(generationSource, {
+    window,
+    document,
+    fetch: async (url, options) => {
+      calls.push({ url, options });
+      return { ok: true, json: async () => ({ success: true, result: { image: frameData } }) };
+    },
+    MediaRecorder: TestMediaRecorder,
+    HTMLCanvasElement: function HTMLCanvasElement() {},
+    createImageBitmap: async () => ({ close() {} }),
+    URL: {
+      createObjectURL: () => `blob:test-${urlIndex++}`,
+      revokeObjectURL() {}
+    },
+    Blob,
+    Uint8Array,
+    atob,
+    setTimeout: callback => { callback(); return 1; },
+    console
+  });
+
+  window.KatarinaGeneration.configure(accountId, "user-scoped-token", true);
+  const reply = await window.KatarinaGeneration.skillRouter("Сделай короткую анимацию: лодка на реке");
+  assert.match(reply, /WebM-анимация из 4 AI-кадров/);
+  assert.equal(calls.length, 4);
+  assert.equal(messages.children.length, 2);
+  assert.equal(messages.children[1].children.find(child => child.tagName === "VIDEO").controls, true);
+  assert.equal(messages.children[1].children.find(child => child.tagName === "A").download, "katarina-animation.webm");
+});
+
+test("does not fall through to assistant or cloud chat for a generation request", async () => {
+  const calls = [];
+  const window = {
+    KatarinaGeneration: {
+      classifyRequest: text => /нарисуй/i.test(text) ? "image" : null,
+      skillRouter: async text => { calls.push(["generation", text]); return "IMAGE_READY"; }
+    },
+    KatarinaAssistant: {
+      skillRouter: async text => { calls.push(["assistant", text]); return "ASSISTANT_REPLY"; }
+    }
+  };
+  const document = { readyState: "loading", addEventListener() {} };
+  vm.runInNewContext(cloudSource, {
+    window,
+    document,
+    localStorage: { getItem: () => null, setItem() {} },
+    fetch: async () => { calls.push(["cloud"]); throw new Error("unexpected cloud call"); },
+    console
+  });
+
+  assert.equal(await window.KatarinaFreeCloud.trySkillsFirst("Нарисуй зимний лес"), "IMAGE_READY");
+  assert.deepEqual(calls, [["generation", "Нарисуй зимний лес"]]);
+});
+
+test("installs the generation router immediately instead of waiting for a retry timer", async () => {
+  const calls = [];
+  const window = {
+    KatarinaGeneration: {
+      classifyRequest: text => /нарисуй/i.test(text) ? "image" : null,
+      skillRouter: async () => { calls.push("generation"); return "IMAGE_READY"; }
+    },
+    KatarinaRuntime: {
+      respond: async () => { calls.push("runtime"); return "CHAT_REPLY"; }
+    }
+  };
+  const document = { readyState: "loading", addEventListener() {} };
+  vm.runInNewContext(cloudSource, {
+    window,
+    document,
+    localStorage: { getItem: () => null, setItem() {} },
+    fetch: async () => { throw new Error("unexpected cloud call"); },
+    console
+  });
+
+  assert.equal(await window.KatarinaRuntime.respond("Нарисуй зимний лес"), "IMAGE_READY");
+  assert.deepEqual(calls, ["generation"]);
 });
 
 test("loads the memory runtime before skills that depend on it", () => {
   const html = fs.readFileSync(require("node:path").join(repoPath, "index.html"), "utf8");
   const memoryScript = html.indexOf('<script src="./katarina-memory.js?v=3"></script>');
   const dependentSkill = html.indexOf('<script src="katarina-memory-learning.js"></script>');
+  const runtimeScript = html.indexOf('<script src="katarina-unified-runtime.js?v=20261229-1"></script>');
+  const generationScript = html.indexOf('<script src="katarina-generation-skills.js"></script>');
+  const cloudScript = html.indexOf('<script src="katarina-free-cloud.js"></script>');
 
   assert.notEqual(memoryScript, -1);
   assert.notEqual(dependentSkill, -1);
   assert.ok(memoryScript < dependentSkill);
   assert.doesNotMatch(html, /katarina-memory\.js\?v=3[^>]*\bdefer\b/);
+  assert.ok(runtimeScript < generationScript && generationScript < cloudScript);
 });
 
 test("registered tools do not silently override another module's implementation", () => {
