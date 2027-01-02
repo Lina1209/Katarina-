@@ -118,6 +118,8 @@
     if (original.__cloudWrapped) return true;
 
     window.KatarinaRuntime.respond = async function(text) {
+      const skill = window.KatarinaAssistant?.skillRouter ? await window.KatarinaAssistant.skillRouter(text) : null;
+      if (skill) return skill;
       const cloud = await tryCloud(text);
       if (cloud) return cloud;
       const skill = skillReply(text);
