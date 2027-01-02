@@ -91,12 +91,13 @@
   }
 
   function extractCity(text) {
+    const lower = (text || "").toLowerCase();
+    if (/семе|semey|semej/i.test(lower)) return "Semey";
+    if (/алмат|almaty/i.test(lower)) return "Almaty";
+    if (/астан|astana|nur-sultan/i.test(lower)) return "Astana";
+    if (/москв|moscow/i.test(lower)) return "Moscow";
     const m = text.match(/(?:погод[аеуы]|температур[аеуы]|какая погода)\s*(?:в|для)?\s*([а-яёa-z\s\-]+?)(?:\?|$)/i);
     if (m) return m[1].trim();
-    if (/семей|semey|semej/i.test(text)) return "Semey";
-    if (/алмат|almaty/i.test(text)) return "Almaty";
-    if (/астан|astana|nur-sultan/i.test(text)) return "Astana";
-    if (/москв|moscow/i.test(text)) return "Moscow";
     return null;
   }
 
