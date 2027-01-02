@@ -113,6 +113,25 @@
   }
 
   async function trySkillsFirst(text) {
+    const lower = String(text || "").toLowerCase();
+    if (/погод|температур|weather|forecast|прогноз/.test(lower)) {
+      try {
+        let city = "Semey";
+        if (/семе|semey|semej/i.test(lower)) city = "Semey";
+        else if (/алмат|almaty/i.test(lower)) city = "Almaty";
+        else if (/астан|astana/i.test(lower)) city = "Astana";
+        else if (/москв|moscow/i.test(lower)) city = "Moscow";
+        const geo = await fetch("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(city) + "&count=1&language=ru").then(r => r.json());
+        const loc = geo.results?.[0];
+        if (loc) {
+          const w = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + loc.latitude + "&longitude=" + loc.longitude + "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=auto").then(r => r.json());
+          const c = w.current || {};
+          const codes = {0:"ясно",1:"преимущественно ясно",2:"переменная облачность",3:"пасмурно",45:"туман",61:"небольшой дождь",63:"дождь",71:"небольшой снег",73:"снег",95:"гроза"};
+          const desc = codes[c.weather_code] || "неизвестно";
+          return "Погода в " + (loc.name || city) + ":\nСейчас " + Math.round(c.temperature_2m) + "°C (ощущается " + Math.round(c.apparent_temperature) + "°C), " + desc + ". Ветер " + Math.round(c.wind_speed_10m) + " км/ч.";
+        }
+      } catch (e) { console.warn("direct weather:", e); }
+    }
     if (window.KatarinaAssistant?.skillRouter) {
       try {
         const skill = await window.KatarinaAssistant.skillRouter(text);
@@ -255,6 +274,15 @@
     let tries = 0;
     const t = setInterval(() => {
       wrapRuntime();
+      if (typeof window.callLLM === "function" && !window.callLLM.__skillsPatched) {
+        const orig = window.callLLM;
+        window.callLLM = async function(text) {
+          const skill = await trySkillsFirst(text);
+          if (skill) return skill;
+          return orig.apply(this, arguments);
+        };
+        window.callLLM.__skillsPatched = true;
+      }
       tries++;
       if (tries > 50) clearInterval(t);
     }, 200);
