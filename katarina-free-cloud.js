@@ -138,6 +138,12 @@
         if (skill) return skill;
       } catch (e) { console.warn("assistant skill:", e); }
     }
+    if (window.KatarinaGeneration?.skillRouter) {
+      try {
+        const gen = await window.KatarinaGeneration.skillRouter(text);
+        if (gen) return gen;
+      } catch (e) { console.warn("generation skill:", e); }
+    }
     return null;
   }
 
