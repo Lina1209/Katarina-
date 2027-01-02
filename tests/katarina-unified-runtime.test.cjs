@@ -2,9 +2,18 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
+const repoPath = require("node:path").join(__dirname, "..");
 
 const runtimeSource = fs.readFileSync(
-  require("node:path").join(__dirname, "..", "katarina-unified-runtime.js"),
+  require("node:path").join(repoPath, "katarina-unified-runtime.js"),
+  "utf8"
+);
+const generationSource = fs.readFileSync(
+  require("node:path").join(repoPath, "katarina-generation-skills.js"),
+  "utf8"
+);
+const cloudSource = fs.readFileSync(
+  require("node:path").join(repoPath, "katarina-free-cloud.js"),
   "utf8"
 );
 
@@ -88,10 +97,77 @@ test("routes a supplied code sample to the code scanner in local fallback mode",
   assert.equal(calls[0][0], "smartCodeScan");
 });
 
+test("loads image generation and escapes prompt text before returning HTML", () => {
+  const window = {};
+  vm.runInNewContext(generationSource, { window, document: {}, console });
+  const result = window.KatarinaGeneration.generateImage(`"><img src=x onerror="alert(1)"> & '`);
+
+  assert.equal(result.type, "image");
+  assert.match(result.url, /^https:\/\/image\.pollinations\.ai\/prompt\//);
+  assert.match(result.html, /&quot;&gt;&lt;img/);
+  assert.match(result.html, /&amp; &#39;/);
+  assert.doesNotMatch(result.html, /onerror="alert/);
+});
+
+test("loads the memory runtime before skills that depend on it", () => {
+  const html = fs.readFileSync(require("node:path").join(repoPath, "index.html"), "utf8");
+  const memoryScript = html.indexOf('<script src="./katarina-memory.js?v=3"></script>');
+  const dependentSkill = html.indexOf('<script src="katarina-memory-learning.js"></script>');
+
+  assert.notEqual(memoryScript, -1);
+  assert.notEqual(dependentSkill, -1);
+  assert.ok(memoryScript < dependentSkill);
+  assert.doesNotMatch(html, /katarina-memory\.js\?v=3[^>]*\bdefer\b/);
+});
+
+test("registered tools do not silently override another module's implementation", () => {
+  const toolNames = new Set();
+  for (const file of fs.readdirSync(repoPath).filter(name => /^katarina-.*\.js$/.test(name))) {
+    const source = fs.readFileSync(require("node:path").join(repoPath, file), "utf8");
+    for (const [, name] of source.matchAll(/registerTool\(\s*["']([^"']+)["']/g)) {
+      assert.equal(toolNames.has(name), false, `duplicate tool registration: ${name} in ${file}`);
+      toolNames.add(name);
+    }
+  }
+});
+
+test("sends a cloud request to the selected provider and surfaces HTTP errors", async () => {
+  const calls = [];
+  const values = new Map([["katarina-free-keys-v1", JSON.stringify({ groq: "test-key" })]]);
+  const window = {};
+  const document = { readyState: "loading", addEventListener() {} };
+  const fetch = async (url, options) => {
+    calls.push({ url, options });
+    return {
+      ok: false,
+      status: 401,
+      text: async () => "invalid key"
+    };
+  };
+  vm.runInNewContext(cloudSource, {
+    window,
+    document,
+    localStorage: {
+      getItem: key => values.get(key) || null,
+      setItem: (key, value) => values.set(key, value)
+    },
+    fetch,
+    console
+  });
+
+  await assert.rejects(
+    window.KatarinaFreeCloud.callLLM("groq", [{ role: "user", content: "test" }]),
+    /401 invalid key/
+  );
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://api.groq.com/openai/v1/chat/completions");
+  assert.equal(calls[0].options.headers.Authorization, "Bearer test-key");
+});
+
 
 test("server chat readiness is independent from optional memory and reports chat availability accurately", () => {
   const source = fs.readFileSync(
-    require("node:path").join(__dirname, "..", "katarina-memory.js"),
+    require("node:path").join(repoPath, "katarina-memory.js"),
     "utf8"
   );
   assert.match(source, /data\.spaces\.includes\("katarina"\)/);
