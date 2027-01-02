@@ -145,7 +145,7 @@
     return a;
   }
 
-  function injectImage(url, prompt) {
+  function injectImage(url, prompt, save = true) {
     const box = document.getElementById("messages");
     if (!box) return;
     const wrap = document.createElement("div");
@@ -158,17 +158,17 @@
     img.loading = "lazy";
     const cap = document.createElement("div");
     cap.style.cssText = "font-size:12px;color:#a39886;margin-top:6px";
-    cap.textContent = "Сгенерировано бесплатно · Pollinations";
+    cap.textContent = "Сохранённое изображение (старый источник Pollinations)";
     const btn = makeDownloadBtn(url, "katarina-" + Date.now() + ".jpg");
     wrap.appendChild(img);
     wrap.appendChild(cap);
     wrap.appendChild(btn);
     box.appendChild(wrap);
     box.scrollTop = box.scrollHeight;
-    saveToHistory("image", url, prompt);
+    if (save) saveToHistory("image", url, prompt);
   }
 
-  function injectAnimation(frames, prompt) {
+  function injectAnimation(frames, prompt, save = true) {
     const box = document.getElementById("messages");
     if (!box) return;
     const wrap = document.createElement("div");
@@ -183,7 +183,7 @@
     });
     const cap = document.createElement("div");
     cap.style.cssText = "font-size:12px;color:#a39886;margin-top:6px";
-    cap.textContent = "Простая анимация из 4 кадров · бесплатно";
+    cap.textContent = "Сохранённые кадры старого генератора; это не видеоролик.";
     const btn = makeDownloadBtn(frames[0], "katarina-frame-" + Date.now() + ".jpg");
     btn.textContent = "Скачать первый кадр";
     wrap.appendChild(cap);
@@ -195,7 +195,7 @@
       wrap.querySelectorAll("img").forEach((img, idx) => img.style.display = idx === fi ? "" : "none");
       fi = (fi + 1) % frames.length;
     }, 800);
-    saveToHistory("animation", frames, prompt);
+    if (save) saveToHistory("animation", frames, prompt);
   }
 
   function restoreGenHistory() {
@@ -204,36 +204,17 @@
       const box = document.getElementById("messages");
       if (!box || !hist.length) return;
       hist.forEach(item => {
-        if (item.kind === "image") injectImage(item.url, item.prompt);
-        else if (item.kind === "animation" && Array.isArray(item.url)) injectAnimation(item.url, item.prompt);
+        if (item.kind === "image") injectImage(item.url, item.prompt, false);
+        else if (item.kind === "animation" && Array.isArray(item.url)) injectAnimation(item.url, item.prompt, false);
       });
     } catch {}
   }
 
   async function trySkillsFirst(text) {
     const lower = String(text || "").toLowerCase();
-    // Direct image or video generation
-    const wantsImage = /нарисуй|сгенерируй\s*(?:изображение|картинку|фото)|создай\s*(?:изображение|картинку|фото)|картинк[ауе]|изображени[ея]|покажи\s*(?:как\s*)?выглядит|визуализ/.test(lower);
-    const wantsVideo = /видео|анимаци|ролик|оживи|animate/.test(lower);
-    const hasDescription = /волосы|глаза|одежд|персонаж|девушка|портрет|внешност/.test(lower) && text.length > 80;
-    if (wantsImage || wantsVideo || hasDescription) {
-      let prompt = String(text || "")
-        .replace(/^(?:нарисуй|сгенерируй|создай|сделай|покажи|оживи)\s*(?:мне\s*)?(?:изображение|картинку|фото|видео|анимацию|ролик)?\s*/i, "")
-        .replace(/[«»""*]/g, "")
-        .replace(/\*\*/g, "")
-        .trim();
-      if (prompt.length > 300) prompt = prompt.slice(0, 300);
-      if (!prompt) prompt = "a red-haired girl with a golden braid, emerald eyes, literary mood";
-      const seed = Math.floor(Math.random() * 100000);
-      if (wantsVideo) {
-        const frames = [0,1,2,3].map(i => "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt + ", frame " + (i+1)) + "?width=512&height=512&seed=" + (seed+i) + "&nologo=true");
-        injectAnimation(frames, prompt);
-        return "Создала простую анимацию по описанию. Кадры выше.";
-      } else {
-        const url = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + "?width=768&height=768&seed=" + seed + "&nologo=true";
-        injectImage(url, prompt);
-        return "Нарисовала по описанию. Изображение выше.";
-      }
+    const generation = window.KatarinaGeneration;
+    if (generation?.classifyRequest?.(text)) {
+      return await generation.skillRouter(text);
     }
     if (/погод|температур|weather|forecast|прогноз/.test(lower)) {
       try {
@@ -258,12 +239,6 @@
         const skill = await window.KatarinaAssistant.skillRouter(text);
         if (skill) return skill;
       } catch (e) { console.warn("assistant skill:", e); }
-    }
-    if (window.KatarinaGeneration?.skillRouter) {
-      try {
-        const gen = await window.KatarinaGeneration.skillRouter(text);
-        if (gen) return gen;
-      } catch (e) { console.warn("generation skill:", e); }
     }
     return null;
   }
@@ -396,31 +371,29 @@
     });
   }
 
+  function patchCallLLM() {
+    if (typeof window.callLLM !== "function" || window.callLLM.__skillsPatched) return;
+    const original = window.callLLM;
+    window.callLLM = async function(text) {
+      const skill = await trySkillsFirst(text);
+      if (skill) return skill;
+      return original.apply(this, arguments);
+    };
+    window.callLLM.__skillsPatched = true;
+  }
+
   function init() {
     setTimeout(restoreGenHistory, 500);
     injectSettingsUI();
-    let tries = 0;
-    const t = setInterval(() => {
-      wrapRuntime();
-      if (typeof window.callLLM === "function" && !window.callLLM.__skillsPatched) {
-        const orig = window.callLLM;
-        window.callLLM = async function(text) {
-          const skill = await trySkillsFirst(text);
-          if (skill) return skill;
-          return orig.apply(this, arguments);
-        };
-        window.callLLM.__skillsPatched = true;
-      }
-      tries++;
-      if (tries > 50) clearInterval(t);
-    }, 200);
   }
 
+  wrapRuntime();
+  patchCallLLM();
   if (document.readyState === "loading")
     document.addEventListener("DOMContentLoaded", init);
   else
     init();
 
-  window.KatarinaFreeCloud = { callLLM, tryCloud, loadKeys, getSelectedModel };
+  window.KatarinaFreeCloud = { callLLM, tryCloud, loadKeys, getSelectedModel, trySkillsFirst };
   console.info("Katarina Free Cloud Bridge v4 loaded");
 })();
