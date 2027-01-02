@@ -112,8 +112,36 @@
     return null;
   }
 
+  function injectImage(url, prompt) {
+    const box = document.getElementById("messages");
+    if (!box) return;
+    const wrap = document.createElement("div");
+    wrap.className = "msg katarina";
+    wrap.style.cssText = "margin:8px 0";
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = prompt;
+    img.style.cssText = "max-width:100%;border-radius:12px;display:block";
+    img.loading = "lazy";
+    const cap = document.createElement("div");
+    cap.style.cssText = "font-size:12px;color:#a39886;margin-top:6px";
+    cap.textContent = "Сгенерировано бесплатно · Pollinations";
+    wrap.appendChild(img);
+    wrap.appendChild(cap);
+    box.appendChild(wrap);
+    box.scrollTop = box.scrollHeight;
+  }
+
   async function trySkillsFirst(text) {
     const lower = String(text || "").toLowerCase();
+    // Direct image generation
+    if (/нарисуй|сгенерируй\s*(?:изображение|картинку|фото)|создай\s*(?:изображение|картинку|фото)|картинк[ауе]|изображени[ея]/.test(lower)) {
+      const prompt = String(text || "").replace(/^(?:нарисуй|сгенерируй|создай|сделай|покажи)\s*(?:мне\s*)?(?:изображение|картинку|фото)?\s*/i, "").replace(/[«»""]/g, "").trim() || "a red-haired girl with a gold brush";
+      const seed = Math.floor(Math.random() * 100000);
+      const url = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + "?width=768&height=768&seed=" + seed + "&nologo=true";
+      injectImage(url, prompt);
+      return "Нарисовала: «" + prompt + "». Изображение выше.";
+    }
     if (/погод|температур|weather|forecast|прогноз/.test(lower)) {
       try {
         let city = "Semey";
