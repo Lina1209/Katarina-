@@ -20,6 +20,16 @@
     return /сгенерируй\s*видео|создай\s*видео|сделай\s*видео|анимаци[яю]|ролик|video\s*(?:of|generate)/i.test(text || "");
   }
 
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, char => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[char]);
+  }
+
   function generateImage(prompt) {
     const seed = Math.floor(Math.random() * 100000);
     const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=768&height=768&seed=${seed}&nologo=true`;
@@ -28,7 +38,7 @@
       url,
       prompt,
       html: `<div class="katarina-gen" style="margin:8px 0">
-        <img src="${url}" alt="${prompt.replace(/"/g, """)}" style="max-width:100%;border-radius:12px;display:block" loading="lazy">
+        <img src="${url}" alt="${escapeHtml(prompt)}" style="max-width:100%;border-radius:12px;display:block" loading="lazy">
         <div style="font-size:12px;color:#a39886;margin-top:6px">Сгенерировано бесплатно · Pollinations</div>
       </div>`
     };

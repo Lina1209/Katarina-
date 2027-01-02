@@ -4,7 +4,7 @@
     return;
   }
 
-  window.KatarinaAgent.registerTool("analyzeText", (text) => {
+  window.KatarinaAgent.registerTool("exampleAnalyzeText", (text) => {
     const words = text.split(/\s+/).length;
     const sentences = text.split(/[.!?]+/).filter(Boolean).length;
     return `Анализ: ${words} слов, примерно ${sentences} предложений. Тон: нейтральный.`;

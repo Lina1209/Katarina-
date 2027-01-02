@@ -1,10 +1,10 @@
-const CACHE = 'katarina-v31';
+const CACHE = 'katarina-v32';
 const base = self.registration.scope;
 const CORE_ASSETS = [
   base,
   new URL('index.html', base).href,
   new URL('manifest.json', base).href,
-  new URL('katarina-memory.js?v=2', base).href
+  new URL('katarina-memory.js?v=3', base).href
 ];
 
 self.addEventListener('install', event => {
